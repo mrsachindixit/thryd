@@ -1,0 +1,20 @@
++- thryd ------------- backend: claude · main* +
+| @you · 2m ago                         [1]    |
+| Fix the 401 token refresh race condition     |
+| in src/auth/session.ts                       |
+| |                                            |
+| +-> [+] 4 steps · 1 read · 1 edit · 1 bash (1|
+| |   +-- * Edit src/auth/session.…     [PINNED|
+| |   \-- * Bash: npm tes…  OK exit 0   [PINNED|
+| |                                            |
+| \-> @claude · 1m ago                         |
+|     Fixed the race condition by adding an    |
+|     in-flight `refreshPromise` lock in       |
+|     `refreshAccessToken()`. Concurrent 401   |
+|     responses now await the same refresh     |
+|     request, and all 14 auth tests pass.     |
+|                                              |
+|                                              |
+|                                              |
++----------------------------------------------+
++ NORMAL | Thread 1/1 | 12.4k tok · $0.08      +

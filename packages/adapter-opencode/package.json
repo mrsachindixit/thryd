@@ -1,0 +1,30 @@
+{
+  "name": "@thryd/adapter-opencode",
+  "version": "0.1.0",
+  "description": "OpenCode JSON/SSE bridge, event parser, and session discovery adapter for thryd",
+  "license": "MIT",
+  "author": "mrsachindixit",
+  "homepage": "https://github.com/mrsachindixit/thryd#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrsachindixit/thryd.git",
+    "directory": "packages/adapter-opencode"
+  },
+  "bugs": {
+    "url": "https://github.com/mrsachindixit/thryd/issues"
+  },
+  "keywords": ["thryd", "opencode", "adapter", "sse"],
+  "type": "module",
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@thryd/core": "workspace:*"
+  }
+}

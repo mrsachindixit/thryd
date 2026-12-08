@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "references": [
+    { "path": "../core" },
+    { "path": "../tui" },
+    { "path": "../adapter-claude" },
+    { "path": "../adapter-pi" },
+    { "path": "../adapter-opencode" },
+    { "path": "../adapter-agy" }
+  ],
+  "include": ["src"]
+}

@@ -1,0 +1,20 @@
+┌─ thryd ────────────────────────────────────────────── backend: claude · main ┐
+│ @you · just now · running                                             [1]    │
+│ Run database migration                                                       │
+│ │                                                                            │
+│ ├─▼ [-] 0 steps                                                              │
+│ │                                                                            │
+│   ┌─ APPROVAL REQUIRED: Bash ────────────────────────────────────────────┐   │
+│   │ {"command":"npx prisma migrate deploy"}                              │   │
+│   │ [y] allow once   [a] allow session   [n] deny   [d] inspect          │   │
+│   └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+├──────────────────────────────────────────────────────────────────────────────┤
+└ APPROVAL | Thread 1/1             [y] allow [a] session [n] deny [d] inspect ┘

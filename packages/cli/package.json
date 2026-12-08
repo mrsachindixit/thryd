@@ -1,0 +1,45 @@
+{
+  "name": "thryd",
+  "version": "0.1.0",
+  "description": "Forum-threaded terminal UI for Claude Code, Pi, and OpenCode — collapsible sub-threads, watchlist pins, deep regex search, and per-turn git diff/undo",
+  "license": "MIT",
+  "author": "mrsachindixit",
+  "homepage": "https://github.com/mrsachindixit/thryd#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrsachindixit/thryd.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/mrsachindixit/thryd/issues"
+  },
+  "keywords": [
+    "thryd",
+    "claude-code",
+    "pi",
+    "opencode",
+    "tui",
+    "terminal",
+    "vim",
+    "ai-coding-agent",
+    "forum-thread"
+  ],
+  "type": "module",
+  "files": ["dist", "README.md"],
+  "bin": {
+    "thryd": "./dist/thryd.bundle.cjs"
+  },
+  "main": "./dist/cli.js",
+  "types": "./dist/cli.d.ts",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@thryd/adapter-agy": "workspace:*",
+    "@thryd/adapter-claude": "workspace:*",
+    "@thryd/adapter-opencode": "workspace:*",
+    "@thryd/adapter-pi": "workspace:*",
+    "@thryd/core": "workspace:*",
+    "@thryd/tui": "workspace:*"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "opencode-thryd",
+  "version": "0.1.0",
+  "description": "Native OpenCode plugin adding thryd forum-thread grouping, watchlist pins, deep search, quickfix, and Markdown/HTML export",
+  "license": "MIT",
+  "author": "mrsachindixit",
+  "homepage": "https://github.com/mrsachindixit/thryd#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrsachindixit/thryd.git",
+    "directory": "packages/opencode-thryd"
+  },
+  "bugs": {
+    "url": "https://github.com/mrsachindixit/thryd/issues"
+  },
+  "keywords": ["opencode", "opencode-plugin", "thryd", "forum-thread"],
+  "type": "module",
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@thryd/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@opencode-ai/plugin": "*"
+  },
+  "peerDependenciesMeta": {
+    "@opencode-ai/plugin": {
+      "optional": true
+    }
+  }
+}

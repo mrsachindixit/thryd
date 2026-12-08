@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# Enforce repository privacy, local-file isolation, and clean Git identity on every commit.
+node scripts/check-hygiene.mjs --strict-git

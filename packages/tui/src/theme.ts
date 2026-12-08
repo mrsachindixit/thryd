@@ -1,0 +1,234 @@
+export interface ThemePalette {
+  name: string;
+  fg: string;
+  muted: string;
+  border: string;
+  accent: string;
+  userHeader: string;
+  assistantHeader: string;
+  success: string;
+  warning: string;
+  error: string;
+  magenta: string;
+  selectedBg: string;
+  statusBg: string;
+  statusFg: string;
+  badgeBg: string;
+  diffAdd: string;
+  diffDel: string;
+  diffHunk: string;
+  searchHitBg: string;
+  searchHitFg: string;
+}
+
+export interface GlyphSet {
+  topLeft: string;
+  topRight: string;
+  bottomLeft: string;
+  bottomRight: string;
+  horiz: string;
+  vert: string;
+  teeLeft: string;
+  teeRight: string;
+  branchCollapsed: string;
+  branchExpanded: string;
+  branchReply: string;
+  treeItem: string;
+  treeLast: string;
+  star: string;
+  check: string;
+  cross: string;
+  spinner: readonly string[];
+}
+
+export const UNICODE_GLYPHS: GlyphSet = {
+  topLeft: "┌",
+  topRight: "┐",
+  bottomLeft: "└",
+  bottomRight: "┘",
+  horiz: "─",
+  vert: "│",
+  teeLeft: "├",
+  teeRight: "┤",
+  branchCollapsed: "├─▶",
+  branchExpanded: "├─▼",
+  branchReply: "└─▶",
+  treeItem: "├──",
+  treeLast: "└──",
+  star: "★",
+  check: "✓",
+  cross: "✗",
+  spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
+};
+
+export const ASCII_GLYPHS: GlyphSet = {
+  topLeft: "+",
+  topRight: "+",
+  bottomLeft: "+",
+  bottomRight: "+",
+  horiz: "-",
+  vert: "|",
+  teeLeft: "+",
+  teeRight: "+",
+  branchCollapsed: "+->",
+  branchExpanded: "+-v",
+  branchReply: "\\->",
+  treeItem: "+--",
+  treeLast: "\\--",
+  star: "*",
+  check: "OK",
+  cross: "X",
+  spinner: ["-", "\\", "|", "/"],
+};
+
+export const THEMES: Record<string, ThemePalette> = {
+  "catppuccin-mocha": {
+    name: "catppuccin-mocha",
+    fg: "\x1b[38;2;205;214;244m",
+    muted: "\x1b[38;2;166;173;200m",
+    border: "\x1b[38;2;88;91;112m",
+    accent: "\x1b[38;2;137;180;250m",
+    userHeader: "\x1b[38;2;116;199;236m",
+    assistantHeader: "\x1b[38;2;203;166;247m",
+    success: "\x1b[38;2;166;227;161m",
+    warning: "\x1b[38;2;249;226;175m",
+    error: "\x1b[38;2;243;139;168m",
+    magenta: "\x1b[38;2;245;194;231m",
+    selectedBg: "\x1b[48;2;49;50;68m",
+    statusBg: "\x1b[48;2;30;30;46m",
+    statusFg: "\x1b[38;2;205;214;244m",
+    badgeBg: "\x1b[48;2;49;50;68m",
+    diffAdd: "\x1b[38;2;166;227;161m",
+    diffDel: "\x1b[38;2;243;139;168m",
+    diffHunk: "\x1b[38;2;137;220;235m",
+    searchHitBg: "\x1b[48;2;249;226;175m",
+    searchHitFg: "\x1b[38;2;17;17;27m",
+  },
+  "high-contrast": {
+    name: "high-contrast",
+    fg: "\x1b[97m",
+    muted: "\x1b[37m",
+    border: "\x1b[90m",
+    accent: "\x1b[96m",
+    userHeader: "\x1b[94m",
+    assistantHeader: "\x1b[95m",
+    success: "\x1b[92m",
+    warning: "\x1b[93m",
+    error: "\x1b[91m",
+    magenta: "\x1b[95m",
+    selectedBg: "\x1b[44m",
+    statusBg: "\x1b[100m",
+    statusFg: "\x1b[97m",
+    badgeBg: "\x1b[40m",
+    diffAdd: "\x1b[92m",
+    diffDel: "\x1b[91m",
+    diffHunk: "\x1b[96m",
+    searchHitBg: "\x1b[103m",
+    searchHitFg: "\x1b[30m",
+  },
+  nord: {
+    name: "nord",
+    fg: "\x1b[38;2;216;222;233m",
+    muted: "\x1b[38;2;143;156;179m",
+    border: "\x1b[38;2;76;86;106m",
+    accent: "\x1b[38;2;136;192;208m",
+    userHeader: "\x1b[38;2;129;161;193m",
+    assistantHeader: "\x1b[38;2;180;142;173m",
+    success: "\x1b[38;2;163;190;140m",
+    warning: "\x1b[38;2;235;203;139m",
+    error: "\x1b[38;2;191;97;106m",
+    magenta: "\x1b[38;2;180;142;173m",
+    selectedBg: "\x1b[48;2;59;66;82m",
+    statusBg: "\x1b[48;2;46;52;64m",
+    statusFg: "\x1b[38;2;236;239;244m",
+    badgeBg: "\x1b[48;2;59;66;82m",
+    diffAdd: "\x1b[38;2;163;190;140m",
+    diffDel: "\x1b[38;2;191;97;106m",
+    diffHunk: "\x1b[38;2;136;192;208m",
+    searchHitBg: "\x1b[48;2;235;203;139m",
+    searchHitFg: "\x1b[38;2;46;52;64m",
+  },
+  "ansi-16": {
+    name: "ansi-16",
+    fg: "\x1b[39m",
+    muted: "\x1b[90m",
+    border: "\x1b[90m",
+    accent: "\x1b[36m",
+    userHeader: "\x1b[34m",
+    assistantHeader: "\x1b[35m",
+    success: "\x1b[32m",
+    warning: "\x1b[33m",
+    error: "\x1b[31m",
+    magenta: "\x1b[35m",
+    selectedBg: "\x1b[44m",
+    statusBg: "\x1b[40m",
+    statusFg: "\x1b[37m",
+    badgeBg: "\x1b[40m",
+    diffAdd: "\x1b[32m",
+    diffDel: "\x1b[31m",
+    diffHunk: "\x1b[36m",
+    searchHitBg: "\x1b[43m",
+    searchHitFg: "\x1b[30m",
+  },
+};
+
+export const NO_COLOR_THEME: ThemePalette = {
+  name: "no-color",
+  fg: "",
+  muted: "",
+  border: "",
+  accent: "",
+  userHeader: "",
+  assistantHeader: "",
+  success: "",
+  warning: "",
+  error: "",
+  magenta: "",
+  selectedBg: "",
+  statusBg: "",
+  statusFg: "",
+  badgeBg: "",
+  diffAdd: "",
+  diffDel: "",
+  diffHunk: "",
+  searchHitBg: "",
+  searchHitFg: "",
+};
+
+export function isNoColorEnv(): boolean {
+  return process.env.NO_COLOR !== undefined && process.env.NO_COLOR !== "";
+}
+
+export function supportsTrueColor(): boolean {
+  if (isNoColorEnv()) return false;
+  const ct = (process.env.COLORTERM ?? "").toLowerCase();
+  if (ct === "truecolor" || ct === "24bit") return true;
+  if (process.env.WT_SESSION) return true; // Windows Terminal supports 24-bit color
+  return false;
+}
+
+export function resolveTheme(name: string, noColor = isNoColorEnv()): ThemePalette {
+  if (noColor) return NO_COLOR_THEME;
+  if (!supportsTrueColor() && name !== "high-contrast") {
+    return THEMES["ansi-16"]!;
+  }
+  return THEMES[name] ?? THEMES["catppuccin-mocha"]!;
+}
+
+export function colorByName(theme: ThemePalette, color: string): string {
+  switch (color.toLowerCase()) {
+    case "green":
+      return theme.success;
+    case "red":
+      return theme.error;
+    case "yellow":
+      return theme.warning;
+    case "magenta":
+      return theme.magenta;
+    case "blue":
+    case "cyan":
+      return theme.accent;
+    default:
+      return theme.fg;
+  }
+}

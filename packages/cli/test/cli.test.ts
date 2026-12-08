@@ -1,0 +1,76 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseCliArgs, runCli } from "../src/cli.js";
+
+describe("thryd CLI", () => {
+  it("parses all documented CLI flags", () => {
+    const parsed = parseCliArgs([
+      "--backend",
+      "claude",
+      "--resume",
+      "abc123",
+      "--view",
+      "fixtures/sample-session.jsonl",
+      "--keep-open",
+      "--ascii",
+      "--no-color",
+      "--redact",
+      "Fix bug",
+    ]);
+    expect(parsed.backend).toBe("claude");
+    expect(parsed.resume).toBe("abc123");
+    expect(parsed.view).toBe("fixtures/sample-session.jsonl");
+    expect(parsed.keepOpen).toBe(true);
+    expect(parsed.ascii).toBe(true);
+    expect(parsed.noColor).toBe(true);
+    expect(parsed.redact).toBe(true);
+    expect(parsed.prompt).toBe("Fix bug");
+  });
+
+  it("exports --view transcript to Markdown and HTML cleanly", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "thryd-cli-export-"));
+    try {
+      const mdOut = join(dir, "out.md");
+      const htmlOut = join(dir, "out.html");
+      const code1 = await runCli([
+        "--view",
+        join(process.cwd(), "fixtures", "sample-session.jsonl"),
+        "--export",
+        mdOut,
+        "--redact",
+      ]);
+      const code2 = await runCli([
+        "--view",
+        join(process.cwd(), "fixtures", "sample-session.jsonl"),
+        "--export",
+        htmlOut,
+        "--redact",
+      ]);
+      expect(code1).toBe(0);
+      expect(code2).toBe(0);
+      expect(readFileSync(mdOut, "utf8")).toContain("<details>");
+      expect(readFileSync(htmlOut, "utf8")).toContain("<!doctype html>");
+
+      const agyMdOut = join(dir, "agy.md");
+      const code3 = await runCli([
+        "--view",
+        join(process.cwd(), "fixtures", "agy-session.jsonl"),
+        "--export",
+        agyMdOut,
+        "--redact",
+      ]);
+      expect(code3).toBe(0);
+      expect(readFileSync(agyMdOut, "utf8")).toContain("computeBackoff");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts all four backends including agy", () => {
+    expect(parseCliArgs(["--backend", "agy"]).backend).toBe("agy");
+    expect(parseCliArgs(["--backend", "pi"]).backend).toBe("pi");
+    expect(parseCliArgs(["--backend", "opencode"]).backend).toBe("opencode");
+  });
+});

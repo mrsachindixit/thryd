@@ -1,0 +1,30 @@
+{
+  "name": "@thryd/adapter-agy",
+  "version": "0.1.0",
+  "description": "Antigravity CLI (agy) stream-json bridge, transcript parser, and session discovery adapter for thryd",
+  "license": "MIT",
+  "author": "mrsachindixit",
+  "homepage": "https://github.com/mrsachindixit/thryd#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrsachindixit/thryd.git",
+    "directory": "packages/adapter-agy"
+  },
+  "bugs": {
+    "url": "https://github.com/mrsachindixit/thryd/issues"
+  },
+  "keywords": ["thryd", "agy", "antigravity", "adapter", "stream-json"],
+  "type": "module",
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@thryd/core": "workspace:*"
+  }
+}

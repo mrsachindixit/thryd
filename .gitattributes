@@ -1,0 +1,17 @@
+# Enforce consistent LF line endings across Windows, macOS, and Linux
+* text=auto eol=lf
+
+# Shell scripts and hooks must always be LF
+*.sh text eol=lf
+.githooks/* text eol=lf
+
+# Windows batch/PowerShell files
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets
+*.png binary
+*.gif binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

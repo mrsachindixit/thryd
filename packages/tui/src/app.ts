@@ -1,0 +1,1814 @@
+import { execSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type AgentEvent,
+  DEFAULT_CONFIG,
+  type GitBranchInfo,
+  type QuickfixEntry,
+  type SearchHit,
+  type StepNode,
+  type ThreadSession,
+  type ThreadTurn,
+  type ThrydConfig,
+  type ThrydState,
+  TurnGrouper,
+  applyHighlightsToTurn,
+  buildQuickfixList,
+  createGitSnapshot,
+  exportHtml,
+  exportMarkdown,
+  filterTurns,
+  fuzzyMatchTurns,
+  gcGitSnapshots,
+  getChangedFiles,
+  getGitBranchInfo,
+  getTreeDiff,
+  loadState,
+  revertTurnDiff,
+  saveState,
+  searchTurns,
+} from "@thryd/core";
+import { type StyledLine, colorizeDiffLines, formatStepDetailLines } from "./highlight.js";
+import { type KeyEvent, parseKeyEvents } from "./keys.js";
+import {
+  type FocusTarget,
+  type RenderedRow,
+  buildThreadLayout,
+  renderRowToBuffer,
+} from "./layout.js";
+import { ScreenBuffer, wrapText } from "./screen.js";
+import { TerminalHost, copyToClipboard, sendNotification } from "./terminal.js";
+import {
+  ASCII_GLYPHS,
+  type GlyphSet,
+  THEMES,
+  type ThemePalette,
+  UNICODE_GLYPHS,
+  resolveTheme,
+} from "./theme.js";
+
+export type AppMode = "NORMAL" | "INSERT" | "SEARCH" | "COMMAND" | "APPROVAL" | "PIPE";
+
+export interface SessionSummaryItem {
+  sessionID: string;
+  title: string;
+  cwd: string;
+  backend: string;
+  filePath?: string;
+  updatedAt: number;
+}
+
+export interface LiveBackendHandle {
+  sendPrompt(text: string): void;
+  sendPermissionResponse?(decision: { requestID: string; allow: boolean; message?: string }): void;
+  interrupt(): void;
+  close(): void;
+}
+
+export interface ThrydAppOptions {
+  initialSession?: ThreadSession;
+  config?: ThrydConfig;
+  keepOpen?: boolean;
+  ascii?: boolean;
+  noColor?: boolean;
+  readOnly?: boolean;
+  backend?: LiveBackendHandle;
+  availableSessions?: SessionSummaryItem[];
+  onSwitchSession?: (item: SessionSummaryItem) => Promise<ThreadSession | null>;
+  onQuit?: () => void;
+  gitInfo?: GitBranchInfo;
+  nowMs?: number;
+}
+
+interface DrawerState {
+  title: string;
+  lines: StyledLine[];
+  scroll: number;
+}
+
+interface PickerState {
+  kind: "turns" | "sessions";
+  query: string;
+  selected: number;
+}
+
+interface UndoConfirmState {
+  turnIndex: number;
+  turnID: string;
+  files: string[];
+  beforeTree: string;
+  afterTree: string;
+}
+
+const COMMANDS = [
+  "q",
+  "w",
+  "filter",
+  "marks",
+  "copen",
+  "diff",
+  "undo",
+  "resume",
+  "sessions",
+  "theme",
+  "set",
+  "edit",
+  "gc",
+  "help",
+];
+
+function formatTokens(n: number): string {
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
+function findStepById(steps: StepNode[], id: string): StepNode | undefined {
+  for (const s of steps) {
+    if (s.id === id) return s;
+    const nested = findStepById(s.children, id);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+export class ThrydApp {
+  private grouper: TurnGrouper;
+  private config: ThrydConfig;
+  private keepOpen: boolean;
+  private ascii: boolean;
+  private noColor: boolean;
+  private readOnly: boolean;
+  private backend?: LiveBackendHandle;
+  private availableSessions: SessionSummaryItem[];
+  private onSwitchSession?: (item: SessionSummaryItem) => Promise<ThreadSession | null>;
+  private onQuit?: () => void;
+  private fixedNowMs?: number;
+
+  private theme: ThemePalette;
+  private glyphs: GlyphSet;
+  private state: ThrydState;
+  private gitInfo: GitBranchInfo;
+
+  private mode: AppMode = "NORMAL";
+  private collapsedTurns = new Set<string>();
+  private highlightedTurns = new Set<string>();
+  private autoExpandedTurnIDs = new Set<string>();
+  private manuallyExpandedTurnIDs = new Set<string>();
+  private expandedSteps = new Set<string>();
+  private focusedIdx = 0;
+  private scrollTop = 0;
+  private followMode = true;
+  private hasNewActivity = false;
+
+  // Input / command / search buffers
+  private countPrefix = "";
+  private pendingKey = "";
+  private inputBuffer = "";
+  private historyIdx = -1;
+  private commandBuffer = "";
+  private searchBuffer = "";
+  private searchBackward = false;
+  private activeSearchQuery = "";
+  private searchHits: SearchHit[] = [];
+  private activeHitIdx = -1;
+  private filterQuery = "";
+  private pipeBuffer = "";
+  private statusToast = "";
+  private lastCtrlCTime = 0;
+
+  // Overlays
+  private drawer: DrawerState | null = null;
+  private picker: PickerState | null = null;
+  private quickfixOpen = false;
+  private quickfixSelected = 0;
+  private quickfixEntries: QuickfixEntry[] = [];
+  private undoConfirm: UndoConfirmState | null = null;
+  private helpOpen = false;
+  private marksOpen = false;
+  private sessionAllowedTools = new Set<string>();
+
+  // Runtime
+  private host: TerminalHost | null = null;
+  private spinnerFrame = 0;
+  private spinnerTimer: ReturnType<typeof setInterval> | null = null;
+  private cachedLayout: { rows: RenderedRow[]; focusTargets: FocusTarget[] } = {
+    rows: [],
+    focusTargets: [],
+  };
+  private width = 100;
+  private height = 30;
+  private sessionEnded = false;
+  private pendingInitialFocus = false;
+
+  constructor(options: ThrydAppOptions = {}) {
+    this.config = options.config ?? structuredClone(DEFAULT_CONFIG);
+    this.keepOpen = options.keepOpen ?? !this.config.ui.auto_collapse;
+    this.ascii = options.ascii ?? false;
+    this.noColor = options.noColor ?? false;
+    this.readOnly = options.readOnly ?? false;
+    this.backend = options.backend;
+    this.availableSessions = options.availableSessions ?? [];
+    this.onSwitchSession = options.onSwitchSession;
+    this.onQuit = options.onQuit;
+    this.fixedNowMs = options.nowMs;
+
+    this.theme = resolveTheme(this.config.ui.theme, this.noColor);
+    this.glyphs = this.ascii ? ASCII_GLYPHS : UNICODE_GLYPHS;
+    this.state = loadState();
+    this.gitInfo = options.gitInfo ?? { isRepo: false, branch: "", dirty: false };
+
+    if (options.initialSession) {
+      this.grouper = new TurnGrouper({
+        sessionID: options.initialSession.sessionID,
+        backend: options.initialSession.backend,
+        model: options.initialSession.model,
+        cwd: options.initialSession.cwd,
+      });
+      const sess = this.grouper.getSession();
+      sess.turns = options.initialSession.turns;
+      sess.totalUsage = options.initialSession.totalUsage;
+      sess.totalCostUSD = options.initialSession.totalCostUSD;
+      this.initCollapseState();
+    } else {
+      this.grouper = new TurnGrouper();
+    }
+  }
+
+  getSession(): ThreadSession {
+    return this.grouper.getSession();
+  }
+
+  getMode(): AppMode {
+    return this.mode;
+  }
+
+  private initCollapseState(): void {
+    const sess = this.getSession();
+    this.highlightedTurns.clear();
+    for (const turn of sess.turns) {
+      if (!this.keepOpen && turn.status !== "running") {
+        this.collapsedTurns.add(turn.id);
+      }
+    }
+    this.pendingInitialFocus = sess.turns.length > 0;
+  }
+
+  private getVisibleTurns(): ThreadTurn[] {
+    const all = this.getSession().turns;
+    return this.filterQuery ? filterTurns(all, this.filterQuery) : all;
+  }
+
+  /** Ingest a live AgentEvent from an adapter bridge. */
+  pushEvent(event: AgentEvent): void {
+    const prevRunning = this.getSession().turns.find((t) => t.status === "running");
+    this.grouper.push(event);
+    const session = this.getSession();
+
+    if (event.type === "UserPrompt") {
+      const turn = session.turns.find((t) => t.id === event.turnID);
+      if (turn && !this.readOnly && session.cwd) {
+        void createGitSnapshot(session.cwd, session.sessionID, turn.id, "before").then((snap) => {
+          if (snap) {
+            turn.gitSnapshot = { ...turn.gitSnapshot, beforeRef: snap.ref, beforeTree: snap.tree };
+          }
+        });
+      }
+    }
+
+    if (event.type === "ToolCall" || event.type === "ToolResult" || event.type === "Thinking") {
+      const turn = session.turns.find((t) => t.id === event.turnID);
+      if (turn) {
+        applyHighlightsToTurn(turn, this.config.highlights);
+        if (event.type === "ToolResult") {
+          const step = findStepById(turn.steps, event.stepID);
+          if (step?.highlights.some((h) => h.bell)) {
+            sendNotification(`${step.toolName} alert in thryd`);
+          }
+        }
+      }
+    }
+
+    if (event.type === "PermissionAsk") {
+      if (this.sessionAllowedTools.has(event.tool)) {
+        this.backend?.sendPermissionResponse?.({ requestID: event.requestID, allow: true });
+      } else {
+        this.mode = "APPROVAL";
+      }
+    }
+
+    if (event.type === "TurnCompleted") {
+      const turn = session.turns.find((t) => t.id === event.turnID) ?? prevRunning;
+      if (turn) {
+        applyHighlightsToTurn(turn, this.config.highlights);
+        if (!this.keepOpen && !this.manuallyExpandedTurnIDs.has(turn.id)) {
+          this.collapsedTurns.add(turn.id);
+        }
+        if (!this.readOnly && session.cwd) {
+          void createGitSnapshot(session.cwd, session.sessionID, turn.id, "after").then((snap) => {
+            if (snap) {
+              turn.gitSnapshot = { ...turn.gitSnapshot, afterRef: snap.ref, afterTree: snap.tree };
+            }
+          });
+        }
+      }
+      if (this.mode === "APPROVAL") {
+        this.mode = "NORMAL";
+      }
+    }
+
+    if (!this.followMode) {
+      this.hasNewActivity = true;
+    }
+    this.renderIfMounted();
+  }
+
+  /** Start interactive terminal loop. */
+  start(): void {
+    this.host = new TerminalHost();
+    const size = this.host.getSize();
+    this.width = size.width;
+    this.height = size.height;
+
+    const session = this.getSession();
+    if (session.cwd && session.cwd !== ".") {
+      void getGitBranchInfo(session.cwd).then((info) => {
+        this.gitInfo = info;
+        this.renderIfMounted();
+      });
+    }
+
+    this.host.start(
+      (chunk) => {
+        for (const ev of parseKeyEvents(chunk)) {
+          this.handleKey(ev);
+        }
+        this.renderIfMounted();
+      },
+      (w, h) => {
+        this.width = w;
+        this.height = h;
+        this.renderIfMounted();
+      },
+    );
+
+    this.spinnerTimer = setInterval(() => {
+      if (this.getSession().turns.some((t) => t.status === "running")) {
+        this.spinnerFrame++;
+        this.renderIfMounted();
+      }
+    }, 100);
+
+    this.renderIfMounted();
+  }
+
+  stop(): void {
+    if (this.sessionEnded) return;
+    this.sessionEnded = true;
+    if (this.spinnerTimer) {
+      clearInterval(this.spinnerTimer);
+      this.spinnerTimer = null;
+    }
+    saveState(this.state);
+    this.host?.stop();
+    this.backend?.close();
+    this.onQuit?.();
+  }
+
+  private renderIfMounted(): void {
+    if (!this.host) return;
+    const buf = this.renderToBuffer(this.width, this.height);
+    this.host.render(buf);
+  }
+
+  private getKeyBinding(action: string, defaultKey: string): string {
+    return this.config.keymap[action] ?? defaultKey;
+  }
+
+  /** Pure render function producing a deterministic ScreenBuffer (usable in golden tests). */
+  renderToBuffer(width: number, height: number): ScreenBuffer {
+    this.width = width;
+    this.height = height;
+    const buf = new ScreenBuffer(width, height);
+    buf.clear({ fg: this.theme.fg });
+
+    const session = this.getSession();
+    const allVisibleTurns = this.getVisibleTurns();
+    const curFocusedTurn = this.cachedLayout.focusTargets[this.focusedIdx]?.turnIndex ?? 0;
+    const windowSize = Math.max(30, height);
+    let turns: readonly ThreadTurn[] = allVisibleTurns;
+    if (allVisibleTurns.length > windowSize * 2) {
+      if (this.followMode || this.pendingInitialFocus) {
+        turns = allVisibleTurns.slice(-windowSize);
+      } else {
+        const start = Math.max(0, curFocusedTurn - Math.floor(windowSize / 2));
+        turns = allVisibleTurns.slice(start, start + windowSize);
+      }
+    }
+    for (const t of turns) {
+      if (!this.highlightedTurns.has(t.id)) {
+        applyHighlightsToTurn(t, this.config.highlights);
+        this.highlightedTurns.add(t.id);
+      }
+    }
+    const activeHit =
+      this.activeHitIdx >= 0 && this.activeHitIdx < this.searchHits.length
+        ? this.searchHits[this.activeHitIdx]
+        : undefined;
+
+    const layout = buildThreadLayout({
+      session,
+      turns,
+      width,
+      theme: this.theme,
+      glyphs: this.glyphs,
+      collapsedTurns: this.collapsedTurns,
+      expandedSteps: this.expandedSteps,
+      showLineNumbers: this.config.ui.show_line_numbers,
+      spinnerFrame: this.spinnerFrame,
+      nowMs: this.fixedNowMs,
+      activeSearchHit: activeHit,
+      searchQuery: this.activeSearchQuery,
+    });
+    this.cachedLayout = layout;
+
+    if (this.pendingInitialFocus) {
+      this.pendingInitialFocus = false;
+      const lastTurnIndex = allVisibleTurns[allVisibleTurns.length - 1]?.index ?? 0;
+      const lastTurnTarget = layout.focusTargets.findIndex(
+        (f) => f.turnIndex === lastTurnIndex && f.kind === "turn",
+      );
+      if (lastTurnTarget !== -1) {
+        this.focusedIdx = lastTurnTarget;
+      }
+    }
+
+    if (layout.focusTargets.length > 0) {
+      this.focusedIdx = Math.max(0, Math.min(this.focusedIdx, layout.focusTargets.length - 1));
+    } else {
+      this.focusedIdx = 0;
+    }
+
+    const headerRows = 1;
+    const footerRows = this.mode === "INSERT" ? 3 : 2;
+    const bodyHeight = Math.max(3, height - headerRows - footerRows);
+
+    // Keep focused item in viewport when followMode is off, or scroll to bottom when followMode is on
+    const focusedTarget = layout.focusTargets[this.focusedIdx];
+    const maxScroll = Math.max(0, layout.rows.length - bodyHeight);
+    if (this.followMode) {
+      this.scrollTop = maxScroll;
+      this.hasNewActivity = false;
+    } else if (focusedTarget) {
+      if (focusedTarget.rowIndex < this.scrollTop) {
+        this.scrollTop = focusedTarget.rowIndex;
+      } else if (focusedTarget.rowIndex >= this.scrollTop + bodyHeight) {
+        this.scrollTop = focusedTarget.rowIndex - bodyHeight + 1;
+      }
+      this.scrollTop = Math.max(0, Math.min(this.scrollTop, maxScroll));
+    }
+
+    // 1. Header bar
+    const gitStr = this.gitInfo.isRepo
+      ? ` · ${this.gitInfo.branch}${this.gitInfo.dirty ? "*" : ""}`
+      : "";
+    const filterTag = this.filterQuery ? ` [filter: ${this.filterQuery}]` : "";
+    const rightHeader = ` backend: ${session.backend}${gitStr}${filterTag} `;
+    const leftHeader = `${this.glyphs.topLeft}${this.glyphs.horiz} thryd `;
+    const fillLen = Math.max(1, width - leftHeader.length - rightHeader.length - 1);
+    buf.writeText(0, 0, leftHeader, { fg: this.theme.accent, bold: true });
+    buf.writeText(leftHeader.length, 0, this.glyphs.horiz.repeat(fillLen), {
+      fg: this.theme.border,
+    });
+    buf.writeText(leftHeader.length + fillLen, 0, rightHeader, { fg: this.theme.muted });
+    buf.writeText(width - 1, 0, this.glyphs.topRight, { fg: this.theme.border });
+
+    // 2. Main scrollable thread body
+    for (let y = 0; y < bodyHeight; y++) {
+      const rowIdx = this.scrollTop + y;
+      const screenY = headerRows + y;
+      buf.setCell(0, screenY, this.glyphs.vert, { fg: this.theme.border });
+      buf.setCell(width - 1, screenY, this.glyphs.vert, { fg: this.theme.border });
+
+      const row = layout.rows[rowIdx];
+      if (!row) continue;
+      const isFocused = Boolean(focusedTarget && row.focusId === focusedTarget.id);
+      renderRowToBuffer(buf, screenY, row, isFocused, this.theme, this.activeSearchQuery);
+      // Redraw border cells if selectedBg filled row
+      buf.setCell(0, screenY, this.glyphs.vert, { fg: this.theme.border });
+      buf.setCell(width - 1, screenY, this.glyphs.vert, { fg: this.theme.border });
+    }
+
+    // Optional overlay / drawer rendering inside body
+    if (this.drawer) {
+      this.renderDrawer(buf, headerRows, bodyHeight, width);
+    } else if (this.picker) {
+      this.renderPicker(buf, headerRows, bodyHeight, width);
+    } else if (this.quickfixOpen) {
+      this.renderQuickfix(buf, headerRows, bodyHeight, width);
+    } else if (this.undoConfirm) {
+      this.renderUndoConfirm(buf, headerRows, bodyHeight, width);
+    } else if (this.helpOpen) {
+      this.renderHelp(buf, headerRows, bodyHeight, width);
+    } else if (this.marksOpen) {
+      this.renderMarks(buf, headerRows, bodyHeight, width);
+    }
+
+    // 3. Footer / status bar / prompt bar
+    const sepY = height - footerRows;
+    buf.writeText(
+      0,
+      sepY,
+      `${this.glyphs.teeLeft}${this.glyphs.horiz.repeat(Math.max(0, width - 2))}${this.glyphs.teeRight}`,
+      { fg: this.theme.border },
+    );
+
+    if (this.mode === "INSERT") {
+      const promptY = height - 2;
+      buf.fillRow(promptY, " ", { bg: this.theme.statusBg });
+      buf.setCell(0, promptY, this.glyphs.vert, { fg: this.theme.border });
+      const lines = this.inputBuffer.split("\n");
+      const lastLine = lines[lines.length - 1] ?? "";
+      buf.writeText(
+        2,
+        promptY,
+        `> ${lastLine}_`,
+        { fg: this.theme.fg, bg: this.theme.statusBg },
+        width - 4,
+      );
+      buf.setCell(width - 1, promptY, this.glyphs.vert, { fg: this.theme.border });
+    }
+
+    const statusY = height - 1;
+    buf.fillRow(statusY, " ", { bg: this.theme.statusBg, fg: this.theme.statusFg });
+    buf.setCell(0, statusY, this.glyphs.bottomLeft, { fg: this.theme.border });
+    buf.setCell(width - 1, statusY, this.glyphs.bottomRight, { fg: this.theme.border });
+
+    const leftStatus = this.buildLeftStatus(allVisibleTurns, focusedTarget);
+    const rightStatus = this.buildRightStatus();
+    buf.writeText(2, statusY, leftStatus, {
+      fg: this.theme.statusFg,
+      bg: this.theme.statusBg,
+      bold: true,
+    });
+    if (width - 4 > leftStatus.length + rightStatus.length + 2) {
+      buf.writeText(width - 2 - rightStatus.length, statusY, rightStatus, {
+        fg: this.theme.muted,
+        bg: this.theme.statusBg,
+      });
+    }
+
+    return buf;
+  }
+
+  private buildLeftStatus(turns: readonly ThreadTurn[], focused?: FocusTarget): string {
+    if (this.mode === "COMMAND") return `:${this.commandBuffer}_`;
+    if (this.mode === "SEARCH") return `${this.searchBackward ? "?" : "/"}${this.searchBuffer}_`;
+    if (this.mode === "PIPE") return `| ${this.pipeBuffer}_`;
+    if (this.statusToast) return `${this.mode} | ${this.statusToast}`;
+
+    const session = this.getSession();
+    const curTurn = focused ? focused.turnIndex + 1 : turns.length > 0 ? 1 : 0;
+    const totalTok = session.totalUsage.inputTokens + session.totalUsage.outputTokens;
+    const tokStr = totalTok > 0 ? ` | ${formatTokens(totalTok)} tok` : "";
+    const costStr = session.totalCostUSD > 0 ? ` · $${session.totalCostUSD.toFixed(2)}` : "";
+    const newHint = this.hasNewActivity ? " | ▼ new activity" : "";
+    return `${this.mode} | Thread ${curTurn}/${turns.length}${tokStr}${costStr}${newHint}`;
+  }
+
+  private buildRightStatus(): string {
+    if (this.mode === "INSERT") return "[Enter] send [Shift+Enter] newline [Esc] normal";
+    if (this.mode === "APPROVAL") return "[y] allow [a] session [n] deny [d] inspect";
+    if (this.readOnly) return "[j/k] move [Enter] fold [/] search [q] quit";
+    return "[j/k] move [Enter] fold [i] reply [?] help";
+  }
+
+  private renderDrawer(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const drawer = this.drawer!;
+    const drawerH = Math.max(6, Math.floor(bodyH * 0.6));
+    const topY = startY + bodyH - drawerH;
+
+    buf.fillRow(topY, this.glyphs.horiz, { fg: this.theme.accent });
+    buf.writeText(2, topY, ` ${drawer.title} [Esc: close · j/k: scroll] `, {
+      fg: this.theme.accent,
+      bold: true,
+    });
+
+    const contentH = drawerH - 1;
+    for (let i = 0; i < contentH; i++) {
+      const y = topY + 1 + i;
+      buf.fillRow(y, " ", { bg: this.theme.statusBg });
+      buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border });
+      buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
+      const line = drawer.lines[drawer.scroll + i];
+      if (line) {
+        buf.writeText(
+          2,
+          y,
+          line.text,
+          { fg: line.fg ?? this.theme.fg, bg: this.theme.statusBg },
+          width - 4,
+        );
+      }
+    }
+  }
+
+  private renderPicker(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const picker = this.picker!;
+    const boxW = Math.min(width - 4, 84);
+    const boxH = Math.min(bodyH - 2, 16);
+    const x0 = Math.max(2, Math.floor((width - boxW) / 2));
+    const y0 = startY + 1;
+
+    const title =
+      picker.kind === "turns"
+        ? " Fuzzy Turn Picker (Tab: sessions · Esc: close) "
+        : " Sessions Picker (Tab: turns · Esc: close) ";
+
+    for (let dy = 0; dy < boxH; dy++) {
+      const y = y0 + dy;
+      buf.writeText(x0, y, " ".repeat(boxW), { bg: this.theme.statusBg });
+      buf.setCell(x0, y, this.glyphs.vert, { fg: this.theme.accent, bg: this.theme.statusBg });
+      buf.setCell(x0 + boxW - 1, y, this.glyphs.vert, {
+        fg: this.theme.accent,
+        bg: this.theme.statusBg,
+      });
+    }
+    buf.writeText(
+      x0,
+      y0,
+      `${this.glyphs.topLeft}${title}`,
+      { fg: this.theme.accent, bg: this.theme.statusBg, bold: true },
+      boxW,
+    );
+    buf.writeText(
+      x0 + 2,
+      y0 + 1,
+      `> ${picker.query}_`,
+      { fg: this.theme.fg, bg: this.theme.statusBg },
+      boxW - 4,
+    );
+
+    const items = this.getPickerItems();
+    const maxItems = boxH - 3;
+    for (let i = 0; i < maxItems && i < items.length; i++) {
+      const item = items[i]!;
+      const selected = i === picker.selected;
+      buf.writeText(
+        x0 + 2,
+        y0 + 2 + i,
+        `${selected ? ">" : " "} ${item.label}`,
+        {
+          fg: selected ? this.theme.accent : this.theme.fg,
+          bg: selected ? this.theme.selectedBg : this.theme.statusBg,
+          bold: selected,
+        },
+        boxW - 4,
+      );
+    }
+    buf.writeText(
+      x0,
+      y0 + boxH - 1,
+      `${this.glyphs.bottomLeft}${this.glyphs.horiz.repeat(boxW - 2)}${this.glyphs.bottomRight}`,
+      { fg: this.theme.accent, bg: this.theme.statusBg },
+    );
+  }
+
+  private getPickerItems(): Array<{
+    label: string;
+    turnIndex?: number;
+    session?: SessionSummaryItem;
+  }> {
+    if (!this.picker) return [];
+    if (this.picker.kind === "turns") {
+      return fuzzyMatchTurns(this.getSession().turns, this.picker.query).map((c) => ({
+        label: `[${c.turn.index + 1}] ${c.turn.prompt.replace(/\r?\n/g, " ")}`,
+        turnIndex: c.turn.index,
+      }));
+    }
+    const q = this.picker.query.toLowerCase();
+    return this.availableSessions
+      .filter(
+        (s) => !q || s.title.toLowerCase().includes(q) || s.sessionID.toLowerCase().includes(q),
+      )
+      .map((s) => ({
+        label: `[${s.backend}] ${s.title} (${s.sessionID.slice(0, 8)})`,
+        session: s,
+      }));
+  }
+
+  private renderQuickfix(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const qfH = Math.max(6, Math.floor(bodyH * 0.45));
+    const topY = startY + bodyH - qfH;
+    buf.fillRow(topY, this.glyphs.horiz, { fg: this.theme.warning });
+    buf.writeText(2, topY, " Quickfix (Files & Errors) [Enter: jump · o: $EDITOR · Esc: close] ", {
+      fg: this.theme.warning,
+      bold: true,
+    });
+    for (let i = 0; i < qfH - 1; i++) {
+      const y = topY + 1 + i;
+      buf.fillRow(y, " ", { bg: this.theme.statusBg });
+      const entry = this.quickfixEntries[i];
+      if (entry) {
+        const selected = i === this.quickfixSelected;
+        buf.writeText(
+          2,
+          y,
+          `${selected ? ">" : " "} ${entry.label}`,
+          {
+            fg: entry.kind === "error" ? this.theme.error : this.theme.fg,
+            bg: selected ? this.theme.selectedBg : this.theme.statusBg,
+            bold: selected,
+          },
+          width - 4,
+        );
+      }
+    }
+  }
+
+  private renderUndoConfirm(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const u = this.undoConfirm!;
+    const boxW = Math.min(width - 6, 72);
+    const y0 = startY + Math.max(1, Math.floor(bodyH / 2) - 4);
+    const x0 = Math.max(2, Math.floor((width - boxW) / 2));
+    const lines = [
+      `Revert Turn ${u.turnIndex + 1}? Affected files:`,
+      ...u.files.slice(0, 5).map((f) => `  - ${f}`),
+      ...(u.files.length > 5 ? [`  ... +${u.files.length - 5} more`] : []),
+      "[y] confirm revert    [n / Esc] cancel",
+    ];
+    for (let i = 0; i < lines.length + 2; i++) {
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+    }
+    buf.writeText(
+      x0 + 2,
+      y0 + 1,
+      lines[0]!,
+      { fg: this.theme.warning, bg: this.theme.statusBg, bold: true },
+      boxW - 4,
+    );
+    for (let i = 1; i < lines.length; i++) {
+      buf.writeText(
+        x0 + 2,
+        y0 + 1 + i,
+        lines[i]!,
+        { fg: this.theme.fg, bg: this.theme.statusBg },
+        boxW - 4,
+      );
+    }
+  }
+
+  private renderHelp(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const helpLines = [
+      "thryd Keybindings (Esc to close)",
+      "─────────────────────────────────────────────────────────",
+      "j / k          Move focus down / up ({count}j supported)",
+      "J / K / ] / [  Jump next / previous top-level turn",
+      "Enter / Space  Toggle sub-thread or inspect step drawer",
+      "zM / zR        Collapse all / Expand all sub-threads",
+      "gg / G         Jump to first turn / latest turn (follow)",
+      "Ctrl+D / U     Half-page down / up",
+      "/  ?  n  N  *  Deep regex search across collapsed steps",
+      "m{a-z} '{a-z}  Set / jump to Vim mark",
+      "Ctrl+P         Fuzzy turn picker (Tab: sessions)",
+      "Ctrl+G / :copen Quickfix drawer (files & failed commands)",
+      "d / u          Net git diff / revert turn changes",
+      "y / Y / |      Yank reply or Markdown / Pipe to shell cmd",
+      "i / a          Enter INSERT mode to type prompt",
+      ":              Command mode (:w, :filter, :theme, :q, :gc)",
+    ];
+    const boxW = Math.min(width - 4, 68);
+    const x0 = Math.max(2, Math.floor((width - boxW) / 2));
+    const y0 = startY + 1;
+    for (let i = 0; i < Math.min(bodyH - 2, helpLines.length + 2); i++) {
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+      if (i > 0 && helpLines[i - 1]) {
+        buf.writeText(
+          x0 + 2,
+          y0 + i,
+          helpLines[i - 1]!,
+          {
+            fg: i === 1 ? this.theme.accent : this.theme.fg,
+            bg: this.theme.statusBg,
+            bold: i === 1,
+          },
+          boxW - 4,
+        );
+      }
+    }
+  }
+
+  private renderMarks(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const marks = this.state.marksBySession[this.getSession().sessionID] ?? {};
+    const entries = Object.entries(marks);
+    const boxW = Math.min(width - 4, 60);
+    const x0 = Math.max(2, Math.floor((width - boxW) / 2));
+    const y0 = startY + 1;
+    const rows =
+      entries.length > 0
+        ? entries.map(([k, v]) => `'${k} -> Turn ${v.turnIndex + 1}`)
+        : ["(no marks set)"];
+    for (let i = 0; i < Math.min(bodyH - 2, rows.length + 2); i++) {
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+      if (i === 0) {
+        buf.writeText(x0 + 2, y0, "Marks (Esc to close)", {
+          fg: this.theme.accent,
+          bg: this.theme.statusBg,
+          bold: true,
+        });
+      } else if (rows[i - 1]) {
+        buf.writeText(
+          x0 + 2,
+          y0 + i,
+          rows[i - 1]!,
+          { fg: this.theme.fg, bg: this.theme.statusBg },
+          boxW - 4,
+        );
+      }
+    }
+  }
+
+  /** Handle a single parsed KeyEvent. Public for deterministic unit tests. */
+  handleKey(ev: KeyEvent): void {
+    this.statusToast = "";
+
+    // Mouse support
+    if (ev.mouse) {
+      this.handleMouse(ev);
+      return;
+    }
+
+    // Ctrl+C handling: interrupt running turn, or double Ctrl+C within 1s to quit
+    if (ev.ctrl && ev.key === "c") {
+      const now = Date.now();
+      const hasRunning = this.getSession().turns.some((t) => t.status === "running");
+      if (hasRunning && now - this.lastCtrlCTime > 1000) {
+        this.lastCtrlCTime = now;
+        this.backend?.interrupt();
+        this.statusToast = "Interrupted turn (Ctrl+C again to quit)";
+        return;
+      }
+      if (now - this.lastCtrlCTime <= 1000 || !hasRunning) {
+        this.stop();
+        return;
+      }
+    }
+
+    // Approval mode
+    if (this.mode === "APPROVAL") {
+      const pendingTurn = this.getSession().turns.find((t) => t.pendingPermission);
+      if (!pendingTurn?.pendingPermission) {
+        this.mode = "NORMAL";
+      } else {
+        const perm = pendingTurn.pendingPermission;
+        if (ev.key === "y") {
+          this.backend?.sendPermissionResponse?.({ requestID: perm.requestID, allow: true });
+          pendingTurn.pendingPermission = undefined;
+          this.mode = "NORMAL";
+          return;
+        }
+        if (ev.key === "a") {
+          this.sessionAllowedTools.add(perm.tool);
+          this.backend?.sendPermissionResponse?.({ requestID: perm.requestID, allow: true });
+          pendingTurn.pendingPermission = undefined;
+          this.mode = "NORMAL";
+          return;
+        }
+        if (ev.key === "n") {
+          this.backend?.sendPermissionResponse?.({
+            requestID: perm.requestID,
+            allow: false,
+            message: "Denied by user",
+          });
+          pendingTurn.pendingPermission = undefined;
+          this.mode = "NORMAL";
+          return;
+        }
+        if (ev.key === "d") {
+          this.drawer = {
+            title: `Permission Request: ${perm.tool}`,
+            lines: wrapText(JSON.stringify(perm.input, null, 2), Math.max(30, this.width - 6)).map(
+              (text) => ({ text, fg: this.theme.fg }),
+            ),
+            scroll: 0,
+          };
+          return;
+        }
+      }
+    }
+
+    // Undo confirmation card
+    if (this.undoConfirm) {
+      if (ev.key === "y") {
+        const u = this.undoConfirm;
+        this.undoConfirm = null;
+        void revertTurnDiff(this.getSession().cwd, u.beforeTree, u.afterTree).then((res) => {
+          this.statusToast = res.ok
+            ? `Reverted ${res.filesAffected.length} file(s) from Turn ${u.turnIndex + 1}`
+            : `Conflict: ${res.conflictMessage ?? "later turns edited same lines"}`;
+          this.renderIfMounted();
+        });
+      } else if (ev.key === "n" || ev.key === "escape") {
+        this.undoConfirm = null;
+      }
+      return;
+    }
+
+    // Overlays
+    if (this.helpOpen) {
+      if (ev.key === "escape" || ev.key === "q" || ev.key === "f1") this.helpOpen = false;
+      return;
+    }
+    if (this.marksOpen) {
+      if (ev.key === "escape" || ev.key === "q") this.marksOpen = false;
+      return;
+    }
+    if (this.picker) {
+      this.handlePickerKey(ev);
+      return;
+    }
+    if (this.quickfixOpen) {
+      this.handleQuickfixKey(ev);
+      return;
+    }
+    if (this.drawer) {
+      this.handleDrawerKey(ev);
+      return;
+    }
+
+    // Modal text entry modes
+    if (this.mode === "INSERT") {
+      this.handleInsertKey(ev);
+      return;
+    }
+    if (this.mode === "COMMAND") {
+      this.handleCommandKey(ev);
+      return;
+    }
+    if (this.mode === "SEARCH") {
+      this.handleSearchKey(ev);
+      return;
+    }
+    if (this.mode === "PIPE") {
+      this.handlePipeKey(ev);
+      return;
+    }
+
+    this.handleNormalKey(ev);
+  }
+
+  private handleMouse(ev: KeyEvent): void {
+    const m = ev.mouse!;
+    if (m.button === "wheelUp") {
+      this.followMode = false;
+      this.scrollTop = Math.max(0, this.scrollTop - 3);
+      return;
+    }
+    if (m.button === "wheelDown") {
+      this.scrollTop += 3;
+      return;
+    }
+    if (m.button === "left" && !m.release) {
+      const clickedRow = this.scrollTop + Math.max(0, m.y - 1);
+      const row = this.cachedLayout.rows[clickedRow];
+      if (row?.focusId) {
+        const idx = this.cachedLayout.focusTargets.findIndex((f) => f.id === row.focusId);
+        if (idx !== -1) {
+          this.focusedIdx = idx;
+          this.followMode = false;
+          this.activateFocused();
+        }
+      }
+    }
+  }
+
+  private handleDrawerKey(ev: KeyEvent): void {
+    if (!this.drawer) return;
+    if (ev.key === "escape" || ev.key === "q") {
+      this.drawer = null;
+      return;
+    }
+    if (ev.key === "j" || ev.key === "down") {
+      this.drawer.scroll = Math.min(
+        Math.max(0, this.drawer.lines.length - 5),
+        this.drawer.scroll + 1,
+      );
+    } else if (ev.key === "k" || ev.key === "up") {
+      this.drawer.scroll = Math.max(0, this.drawer.scroll - 1);
+    } else if (ev.ctrl && ev.key === "d") {
+      this.drawer.scroll = Math.min(
+        Math.max(0, this.drawer.lines.length - 5),
+        this.drawer.scroll + 10,
+      );
+    } else if (ev.ctrl && ev.key === "u") {
+      this.drawer.scroll = Math.max(0, this.drawer.scroll - 10);
+    }
+  }
+
+  private handlePickerKey(ev: KeyEvent): void {
+    const picker = this.picker!;
+    const items = this.getPickerItems();
+    if (ev.key === "escape") {
+      this.picker = null;
+      return;
+    }
+    if (ev.key === "tab") {
+      picker.kind = picker.kind === "turns" ? "sessions" : "turns";
+      picker.selected = 0;
+      return;
+    }
+    if (ev.key === "down" || (ev.ctrl && ev.key === "n")) {
+      picker.selected = Math.min(Math.max(0, items.length - 1), picker.selected + 1);
+      return;
+    }
+    if (ev.key === "up" || (ev.ctrl && ev.key === "p")) {
+      picker.selected = Math.max(0, picker.selected - 1);
+      return;
+    }
+    if (ev.key === "backspace") {
+      picker.query = picker.query.slice(0, -1);
+      picker.selected = 0;
+      return;
+    }
+    if (ev.key === "enter") {
+      const chosen = items[picker.selected];
+      this.picker = null;
+      if (chosen?.turnIndex !== undefined) {
+        this.jumpToTurn(chosen.turnIndex);
+      } else if (chosen?.session && this.onSwitchSession) {
+        void this.onSwitchSession(chosen.session).then((sess) => {
+          if (sess) {
+            this.loadSession(sess);
+            this.renderIfMounted();
+          }
+        });
+      }
+      return;
+    }
+    if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+      picker.query += ev.key;
+      picker.selected = 0;
+    }
+  }
+
+  private handleQuickfixKey(ev: KeyEvent): void {
+    if (ev.key === "escape" || ev.key === "q") {
+      this.quickfixOpen = false;
+      return;
+    }
+    if (ev.key === "j" || ev.key === "down") {
+      this.quickfixSelected = Math.min(
+        Math.max(0, this.quickfixEntries.length - 1),
+        this.quickfixSelected + 1,
+      );
+      return;
+    }
+    if (ev.key === "k" || ev.key === "up") {
+      this.quickfixSelected = Math.max(0, this.quickfixSelected - 1);
+      return;
+    }
+    const entry = this.quickfixEntries[this.quickfixSelected];
+    if (ev.key === "enter" && entry) {
+      this.quickfixOpen = false;
+      this.collapsedTurns.delete(entry.turnID);
+      this.expandedSteps.add(entry.stepID);
+      this.jumpToTurn(entry.turnIndex, entry.stepID);
+      return;
+    }
+    if (ev.key === "o" && entry?.filePath) {
+      this.openInEditor(entry.filePath, entry.line);
+    }
+  }
+
+  private handleInsertKey(ev: KeyEvent): void {
+    if (ev.key === "escape") {
+      this.mode = "NORMAL";
+      this.pendingKey = "";
+      return;
+    }
+    if (ev.paste !== undefined) {
+      this.inputBuffer += ev.paste;
+      return;
+    }
+    if (ev.ctrl && ev.key === "x") {
+      this.pendingKey = "ctrl+x";
+      return;
+    }
+    if (this.pendingKey === "ctrl+x" && ev.ctrl && ev.key === "e") {
+      this.pendingKey = "";
+      this.editPromptInExternalEditor();
+      return;
+    }
+    this.pendingKey = "";
+
+    if (ev.key === "enter" && (ev.shift || ev.alt)) {
+      this.inputBuffer += "\n";
+      return;
+    }
+    if (ev.key === "enter") {
+      const prompt = this.inputBuffer.trim();
+      this.inputBuffer = "";
+      this.historyIdx = -1;
+      this.mode = "NORMAL";
+      if (prompt) {
+        this.state.promptHistory.push(prompt);
+        if (this.state.promptHistory.length > 200) {
+          this.state.promptHistory.shift();
+        }
+        if (this.backend) {
+          this.followMode = true;
+          this.backend.sendPrompt(prompt);
+        } else {
+          this.statusToast = "Read-only mode (--view): no live backend attached";
+        }
+      }
+      return;
+    }
+    if (ev.key === "backspace") {
+      this.inputBuffer = this.inputBuffer.slice(0, -1);
+      return;
+    }
+    if (ev.key === "up" && !this.inputBuffer.includes("\n")) {
+      const hist = this.state.promptHistory;
+      if (hist.length > 0) {
+        this.historyIdx =
+          this.historyIdx === -1 ? hist.length - 1 : Math.max(0, this.historyIdx - 1);
+        this.inputBuffer = hist[this.historyIdx] ?? "";
+      }
+      return;
+    }
+    if (ev.key === "down" && !this.inputBuffer.includes("\n")) {
+      const hist = this.state.promptHistory;
+      if (this.historyIdx !== -1) {
+        if (this.historyIdx + 1 >= hist.length) {
+          this.historyIdx = -1;
+          this.inputBuffer = "";
+        } else {
+          this.historyIdx++;
+          this.inputBuffer = hist[this.historyIdx] ?? "";
+        }
+      }
+      return;
+    }
+    if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+      this.inputBuffer += ev.key;
+    }
+  }
+
+  private handleCommandKey(ev: KeyEvent): void {
+    if (ev.key === "escape") {
+      this.mode = "NORMAL";
+      this.commandBuffer = "";
+      return;
+    }
+    if (ev.key === "backspace") {
+      this.commandBuffer = this.commandBuffer.slice(0, -1);
+      return;
+    }
+    if (ev.key === "tab") {
+      const prefix = this.commandBuffer.trim();
+      const match = COMMANDS.find((c) => c.startsWith(prefix));
+      if (match) this.commandBuffer = `${match} `;
+      return;
+    }
+    if (ev.key === "enter") {
+      const cmd = this.commandBuffer.trim();
+      this.commandBuffer = "";
+      this.mode = "NORMAL";
+      this.executeCommand(cmd);
+      return;
+    }
+    if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+      this.commandBuffer += ev.key;
+    }
+  }
+
+  private handleSearchKey(ev: KeyEvent): void {
+    if (ev.key === "escape") {
+      this.mode = "NORMAL";
+      this.searchBuffer = "";
+      return;
+    }
+    if (ev.key === "backspace") {
+      this.searchBuffer = this.searchBuffer.slice(0, -1);
+      return;
+    }
+    if (ev.key === "enter") {
+      const query = this.searchBuffer;
+      this.searchBuffer = "";
+      this.mode = "NORMAL";
+      if (!query && this.searchBackward) {
+        // `?` on an empty search line opens Help overlay (per thryd.md)
+        this.helpOpen = true;
+        return;
+      }
+      this.runSearch(query, this.searchBackward);
+      return;
+    }
+    if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+      this.searchBuffer += ev.key;
+    }
+  }
+
+  private handlePipeKey(ev: KeyEvent): void {
+    if (ev.key === "escape") {
+      this.mode = "NORMAL";
+      this.pipeBuffer = "";
+      return;
+    }
+    if (ev.key === "backspace") {
+      this.pipeBuffer = this.pipeBuffer.slice(0, -1);
+      return;
+    }
+    if (ev.key === "enter") {
+      const cmd = this.pipeBuffer.trim();
+      this.pipeBuffer = "";
+      this.mode = "NORMAL";
+      if (cmd) this.runPipeCommand(cmd);
+      return;
+    }
+    if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+      this.pipeBuffer += ev.key;
+    }
+  }
+
+  private handleNormalKey(ev: KeyEvent): void {
+    // Handle multi-key prefixes: g..., z..., m{a-z}, '{a-z}
+    if (this.pendingKey === "g") {
+      this.pendingKey = "";
+      if (ev.key === "g") {
+        this.jumpToTurn(0);
+        this.scrollTop = 0;
+      }
+      return;
+    }
+    if (this.pendingKey === "z") {
+      this.pendingKey = "";
+      if (ev.key === "a") {
+        this.activateFocused();
+      } else if (ev.key === "M") {
+        for (const t of this.getSession().turns) {
+          this.collapsedTurns.add(t.id);
+          this.manuallyExpandedTurnIDs.delete(t.id);
+        }
+      } else if (ev.key === "R") {
+        this.collapsedTurns.clear();
+        for (const t of this.getSession().turns) {
+          this.manuallyExpandedTurnIDs.add(t.id);
+        }
+      }
+      return;
+    }
+    if (this.pendingKey === "m") {
+      this.pendingKey = "";
+      if (/^[a-z]$/.test(ev.key)) {
+        const target = this.cachedLayout.focusTargets[this.focusedIdx];
+        if (target) {
+          const sid = this.getSession().sessionID;
+          this.state.marksBySession[sid] ??= {};
+          this.state.marksBySession[sid]![ev.key] = {
+            turnIndex: target.turnIndex,
+            turnID: target.turnID,
+            stepID: target.stepID,
+          };
+          saveState(this.state);
+          this.statusToast = `Mark '${ev.key}' set`;
+        }
+      }
+      return;
+    }
+    if (this.pendingKey === "'") {
+      this.pendingKey = "";
+      if (/^[a-z]$/.test(ev.key)) {
+        const sid = this.getSession().sessionID;
+        const mark = this.state.marksBySession[sid]?.[ev.key];
+        if (mark) {
+          this.jumpToTurn(mark.turnIndex, mark.stepID);
+        } else {
+          this.statusToast = `Mark '${ev.key}' not set`;
+        }
+      }
+      return;
+    }
+
+    // Numeric count prefix {count}j / {count}k
+    if (!ev.ctrl && !ev.alt && /^[1-9]$/.test(ev.key) && this.countPrefix === "") {
+      this.countPrefix = ev.key;
+      return;
+    }
+    if (!ev.ctrl && !ev.alt && /^[0-9]$/.test(ev.key) && this.countPrefix !== "") {
+      this.countPrefix += ev.key;
+      return;
+    }
+    const count = this.countPrefix ? Number.parseInt(this.countPrefix, 10) : 1;
+    this.countPrefix = "";
+
+    // Ctrl shortcuts
+    if (ev.ctrl && ev.key === "d") {
+      this.followMode = false;
+      this.moveFocus(Math.max(1, Math.floor((this.height - 4) / 4)));
+      return;
+    }
+    if (ev.ctrl && ev.key === "u") {
+      this.followMode = false;
+      this.moveFocus(-Math.max(1, Math.floor((this.height - 4) / 4)));
+      return;
+    }
+    if (ev.ctrl && ev.key === "p") {
+      this.picker = { kind: "turns", query: "", selected: 0 };
+      return;
+    }
+    if (ev.ctrl && ev.key === "g") {
+      this.openQuickfix();
+      return;
+    }
+    if (ev.ctrl && ev.key === "e") {
+      this.executeCommand(`w thryd-${this.getSession().sessionID}.md`);
+      return;
+    }
+
+    // Remappable toggle key
+    const toggleKey = this.getKeyBinding("toggle", "enter");
+    if (ev.key === toggleKey || ev.key === "enter" || ev.key === " ") {
+      this.activateFocused();
+      return;
+    }
+
+    switch (ev.key) {
+      case "j":
+      case "down":
+        this.followMode = false;
+        this.moveFocus(count);
+        break;
+      case "k":
+      case "up":
+        this.followMode = false;
+        this.moveFocus(-count);
+        break;
+      case "J":
+      case "]":
+        this.followMode = false;
+        this.jumpRelativeTurn(1);
+        break;
+      case "K":
+      case "[":
+        this.followMode = false;
+        this.jumpRelativeTurn(-1);
+        break;
+      case "g":
+        this.pendingKey = "g";
+        break;
+      case "G":
+        this.followMode = true;
+        this.hasNewActivity = false;
+        this.focusedIdx = Math.max(0, this.cachedLayout.focusTargets.length - 1);
+        break;
+      case "z":
+        this.pendingKey = "z";
+        break;
+      case "m":
+        this.pendingKey = "m";
+        break;
+      case "'":
+        this.pendingKey = "'";
+        break;
+      case "/":
+        this.mode = "SEARCH";
+        this.searchBackward = false;
+        this.searchBuffer = "";
+        break;
+      case "?":
+        this.mode = "SEARCH";
+        this.searchBackward = true;
+        this.searchBuffer = "";
+        break;
+      case "f1":
+        this.helpOpen = true;
+        break;
+      case "n":
+        this.jumpSearchHit(1);
+        break;
+      case "N":
+        this.jumpSearchHit(-1);
+        break;
+      case "*":
+        this.searchWordUnderCursor();
+        break;
+      case ":":
+        this.mode = "COMMAND";
+        this.commandBuffer = "";
+        break;
+      case "i":
+      case "a":
+        if (this.readOnly) {
+          this.statusToast = "Read-only viewer (--view)";
+        } else {
+          this.mode = "INSERT";
+        }
+        break;
+      case "d":
+        this.openTurnDiffDrawer();
+        break;
+      case "u":
+        this.promptUndoTurn();
+        break;
+      case "y":
+        this.yankFocused(false);
+        break;
+      case "Y":
+        this.yankFocused(true);
+        break;
+      case "|":
+        this.mode = "PIPE";
+        this.pipeBuffer = "";
+        break;
+      case "q":
+        if (this.readOnly) this.stop();
+        break;
+    }
+  }
+
+  private moveFocus(delta: number): void {
+    const len = this.cachedLayout.focusTargets.length;
+    if (len === 0) return;
+    this.focusedIdx = Math.max(0, Math.min(len - 1, this.focusedIdx + delta));
+  }
+
+  private jumpRelativeTurn(dir: 1 | -1): void {
+    const targets = this.cachedLayout.focusTargets;
+    if (targets.length === 0) return;
+    const curTurn = targets[this.focusedIdx]?.turnIndex ?? 0;
+    const targetTurn = curTurn + dir;
+    const nextIdx = targets.findIndex((t) => t.kind === "turn" && t.turnIndex === targetTurn);
+    if (nextIdx !== -1) {
+      this.focusedIdx = nextIdx;
+    }
+  }
+
+  private jumpToTurn(turnIndex: number, stepID?: string): void {
+    this.followMode = false;
+    const allVisible = this.getVisibleTurns();
+    const windowSize = Math.max(30, this.height);
+    const turns =
+      allVisible.length > windowSize * 2
+        ? allVisible.slice(
+            Math.max(0, turnIndex - Math.floor(windowSize / 2)),
+            turnIndex + windowSize,
+          )
+        : allVisible;
+    this.cachedLayout = buildThreadLayout({
+      session: this.getSession(),
+      turns,
+      width: this.width,
+      theme: this.theme,
+      glyphs: this.glyphs,
+      collapsedTurns: this.collapsedTurns,
+      expandedSteps: this.expandedSteps,
+      showLineNumbers: this.config.ui.show_line_numbers,
+      spinnerFrame: this.spinnerFrame,
+      nowMs: this.fixedNowMs,
+    });
+    const idx = this.cachedLayout.focusTargets.findIndex(
+      (f) => f.turnIndex === turnIndex && (stepID ? f.stepID === stepID : f.kind === "turn"),
+    );
+    if (idx !== -1) {
+      this.focusedIdx = idx;
+    }
+  }
+
+  private activateFocused(): void {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    if (!target) return;
+    const turn = this.getSession().turns[target.turnIndex];
+    if (!turn) return;
+
+    if (target.kind === "subthread" || target.kind === "turn") {
+      if (this.collapsedTurns.has(turn.id)) {
+        this.collapsedTurns.delete(turn.id);
+        this.manuallyExpandedTurnIDs.add(turn.id);
+      } else {
+        this.collapsedTurns.add(turn.id);
+        this.manuallyExpandedTurnIDs.delete(turn.id);
+      }
+      return;
+    }
+
+    if ((target.kind === "step" || target.kind === "pinned") && target.stepID) {
+      const step = findStepById(turn.steps, target.stepID);
+      if (!step) return;
+      if (target.kind === "pinned") {
+        // Enter on a pinned badge opens its full stdout/diff drawer
+        this.drawer = {
+          title: step.title,
+          lines: formatStepDetailLines(step, this.theme),
+          scroll: 0,
+        };
+      } else if (this.expandedSteps.has(step.id)) {
+        this.expandedSteps.delete(step.id);
+      } else {
+        this.expandedSteps.add(step.id);
+      }
+    }
+  }
+
+  private runSearch(query: string, backward: boolean): void {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      this.activeSearchQuery = "";
+      this.searchHits = [];
+      this.activeHitIdx = -1;
+      return;
+    }
+    this.activeSearchQuery = trimmed;
+    this.searchHits = searchTurns(this.getVisibleTurns(), trimmed, { isRegex: true });
+    if (this.searchHits.length === 0) {
+      this.activeHitIdx = -1;
+      this.statusToast = `Pattern not found: ${trimmed}`;
+      return;
+    }
+    this.activeHitIdx = backward ? this.searchHits.length - 1 : 0;
+    this.focusSearchHit(this.searchHits[this.activeHitIdx]!);
+  }
+
+  private jumpSearchHit(dir: 1 | -1): void {
+    if (this.searchHits.length === 0) {
+      this.statusToast = "No active search";
+      return;
+    }
+    this.activeHitIdx = (this.activeHitIdx + dir + this.searchHits.length) % this.searchHits.length;
+    this.focusSearchHit(this.searchHits[this.activeHitIdx]!);
+  }
+
+  private focusSearchHit(hit: SearchHit): void {
+    // Re-collapse previously auto-expanded turns that weren't manually expanded
+    for (const prevID of this.autoExpandedTurnIDs) {
+      if (prevID !== hit.turnID && !this.manuallyExpandedTurnIDs.has(prevID) && !this.keepOpen) {
+        this.collapsedTurns.add(prevID);
+      }
+    }
+    this.autoExpandedTurnIDs.clear();
+
+    if (hit.target === "step") {
+      if (this.collapsedTurns.has(hit.turnID)) {
+        this.collapsedTurns.delete(hit.turnID);
+        this.autoExpandedTurnIDs.add(hit.turnID);
+      }
+      if (hit.stepID) {
+        this.expandedSteps.add(hit.stepID);
+      }
+    }
+
+    this.jumpToTurn(hit.turnIndex, hit.stepID);
+    this.statusToast = `Match ${this.activeHitIdx + 1}/${this.searchHits.length}`;
+  }
+
+  private searchWordUnderCursor(): void {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    const row = target ? this.cachedLayout.rows[target.rowIndex] : undefined;
+    const text = row?.rawText ?? "";
+    const match = text.match(/[A-Za-z0-9_./-]{3,}/);
+    if (match?.[0]) {
+      this.runSearch(match[0], false);
+    }
+  }
+
+  private openQuickfix(): void {
+    this.quickfixEntries = buildQuickfixList(this.getSession().turns);
+    this.quickfixSelected = 0;
+    this.quickfixOpen = true;
+  }
+
+  private openTurnDiffDrawer(): void {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    const turn = target ? this.getSession().turns[target.turnIndex] : undefined;
+    if (!turn) return;
+    if (!this.gitInfo.isRepo) {
+      this.statusToast = "Git diff unavailable outside a git repository";
+      return;
+    }
+    if (!turn.gitSnapshot?.beforeTree || !turn.gitSnapshot?.afterTree) {
+      this.statusToast = `No git snapshot recorded for Turn ${turn.index + 1}`;
+      return;
+    }
+    void getTreeDiff(
+      this.getSession().cwd,
+      turn.gitSnapshot.beforeTree,
+      turn.gitSnapshot.afterTree,
+    ).then((diff) => {
+      this.drawer = {
+        title: `Net Git Diff — Turn ${turn.index + 1}`,
+        lines: colorizeDiffLines(diff, this.theme),
+        scroll: 0,
+      };
+      this.renderIfMounted();
+    });
+  }
+
+  private promptUndoTurn(): void {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    const turn = target ? this.getSession().turns[target.turnIndex] : undefined;
+    if (!turn) return;
+    if (!this.gitInfo.isRepo) {
+      this.statusToast = "Git undo unavailable outside a git repository";
+      return;
+    }
+    if (!turn.gitSnapshot?.beforeTree || !turn.gitSnapshot?.afterTree) {
+      this.statusToast = `No git snapshot recorded for Turn ${turn.index + 1}`;
+      return;
+    }
+    const beforeTree = turn.gitSnapshot.beforeTree;
+    const afterTree = turn.gitSnapshot.afterTree;
+    void getChangedFiles(this.getSession().cwd, beforeTree, afterTree).then((files) => {
+      if (files.length === 0) {
+        this.statusToast = `Turn ${turn.index + 1} made no file changes`;
+      } else {
+        this.undoConfirm = {
+          turnIndex: turn.index,
+          turnID: turn.id,
+          files,
+          beforeTree,
+          afterTree,
+        };
+      }
+      this.renderIfMounted();
+    });
+  }
+
+  private getFocusedText(fullTurnMarkdown: boolean): string {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    const turn = target ? this.getSession().turns[target.turnIndex] : undefined;
+    if (!turn) return "";
+    if (fullTurnMarkdown) {
+      return exportMarkdown(this.getSession(), { turns: [turn] });
+    }
+    if ((target?.kind === "step" || target?.kind === "pinned") && target.stepID) {
+      const step = findStepById(turn.steps, target.stepID);
+      return step ? step.output || step.title : "";
+    }
+    return turn.reply || turn.prompt;
+  }
+
+  private yankFocused(fullTurn: boolean): void {
+    const text = this.getFocusedText(fullTurn);
+    if (!text) return;
+    copyToClipboard(text);
+    this.statusToast = fullTurn ? "Yanked turn as Markdown" : "Yanked focused text";
+  }
+
+  private runPipeCommand(cmd: string): void {
+    const input = this.getFocusedText(false);
+    try {
+      const stdout = execSync(cmd, { input, encoding: "utf8", cwd: this.getSession().cwd });
+      this.drawer = {
+        title: `Pipe: | ${cmd}`,
+        lines: stdout.split(/\r?\n/).map((text) => ({ text, fg: this.theme.fg })),
+        scroll: 0,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.drawer = {
+        title: `Pipe Error: | ${cmd}`,
+        lines: msg.split(/\r?\n/).map((text) => ({ text, fg: this.theme.error })),
+        scroll: 0,
+      };
+    }
+  }
+
+  private editPromptInExternalEditor(): void {
+    const editor =
+      process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi");
+    const dir = mkdtempSync(join(tmpdir(), "thryd-edit-"));
+    const file = join(dir, "prompt.md");
+    writeFileSync(file, this.inputBuffer, "utf8");
+    const run = (): void => {
+      spawnSync(editor, [file], { stdio: "inherit", shell: process.platform === "win32" });
+    };
+    if (this.host) {
+      this.host.suspendForExternal(run);
+    } else {
+      run();
+    }
+    try {
+      this.inputBuffer = readFileSync(file, "utf8").trimEnd();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  private openInEditor(filePath: string, line?: number): void {
+    const editor =
+      process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi");
+    const args = line ? [`+${line}`, filePath] : [filePath];
+    const run = (): void => {
+      spawnSync(editor, args, {
+        stdio: "inherit",
+        cwd: this.getSession().cwd,
+        shell: process.platform === "win32",
+      });
+    };
+    if (this.host) {
+      this.host.suspendForExternal(run);
+    } else {
+      run();
+    }
+  }
+
+  private loadSession(sess: ThreadSession): void {
+    this.grouper = new TurnGrouper({
+      sessionID: sess.sessionID,
+      backend: sess.backend,
+      model: sess.model,
+      cwd: sess.cwd,
+    });
+    const target = this.grouper.getSession();
+    target.turns = sess.turns;
+    target.totalUsage = sess.totalUsage;
+    target.totalCostUSD = sess.totalCostUSD;
+    this.collapsedTurns.clear();
+    this.expandedSteps.clear();
+    this.initCollapseState();
+  }
+
+  /** Execute a `:` command-line command. Public for testing. */
+  executeCommand(rawCmd: string): void {
+    const parts = rawCmd.trim().split(/\s+/);
+    const cmd = parts[0] ?? "";
+    const arg = parts.slice(1).join(" ");
+
+    switch (cmd) {
+      case "q":
+      case "quit":
+        this.stop();
+        break;
+      case "filter":
+        this.filterQuery = arg;
+        this.focusedIdx = 0;
+        this.scrollTop = 0;
+        this.statusToast = arg ? `Filter: ${arg}` : "Filter cleared";
+        break;
+      case "marks":
+        this.marksOpen = true;
+        break;
+      case "copen":
+        this.openQuickfix();
+        break;
+      case "diff":
+        this.openTurnDiffDrawer();
+        break;
+      case "undo":
+        this.promptUndoTurn();
+        break;
+      case "sessions":
+        this.picker = { kind: "sessions", query: "", selected: 0 };
+        break;
+      case "theme":
+        if (arg && THEMES[arg]) {
+          this.theme = resolveTheme(arg, this.noColor);
+          this.statusToast = `Theme: ${arg}`;
+        } else {
+          this.statusToast = `Available themes: ${Object.keys(THEMES).join(", ")}`;
+        }
+        break;
+      case "set":
+        if (arg === "keepopen") {
+          this.keepOpen = true;
+          this.statusToast = "keepopen enabled";
+        } else if (arg === "nokeepopen") {
+          this.keepOpen = false;
+          this.statusToast = "keepopen disabled";
+        }
+        break;
+      case "edit":
+        this.editPromptInExternalEditor();
+        break;
+      case "gc":
+        void gcGitSnapshots(this.getSession().cwd, this.config.git.snapshot_max_age_days).then(
+          (n) => {
+            this.statusToast = `Pruned ${n} thryd git snapshot ref(s)`;
+            this.renderIfMounted();
+          },
+        );
+        break;
+      case "w": {
+        if (!arg) {
+          this.statusToast = "Usage: :w <file.md|file.html>";
+          break;
+        }
+        const turns = this.getVisibleTurns();
+        const session = this.getSession();
+        const content = arg.endsWith(".html")
+          ? exportHtml(session, { turns, redactPatterns: this.config.redact.patterns })
+          : exportMarkdown(session, { turns, redactPatterns: this.config.redact.patterns });
+        writeFileSync(arg, content, "utf8");
+        this.statusToast = `Exported ${turns.length} turn(s) to ${arg}`;
+        break;
+      }
+      case "help":
+        this.helpOpen = true;
+        break;
+      default:
+        if (cmd) this.statusToast = `Unknown command: :${cmd}`;
+    }
+  }
+}

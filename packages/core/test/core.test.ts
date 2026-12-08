@@ -1,0 +1,278 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  type AgentEvent,
+  TurnGrouper,
+  applyHighlights,
+  buildQuickfixList,
+  createGitSnapshot,
+  exportHtml,
+  exportMarkdown,
+  filterTurns,
+  formatStepSummary,
+  fuzzyMatchTurns,
+  gcGitSnapshots,
+  getPinnedSteps,
+  getTreeDiff,
+  groupEvents,
+  parseConfigToml,
+  redactText,
+  revertTurnDiff,
+  searchTurns,
+} from "../src/index.js";
+
+describe("@thryd/core", () => {
+  it("groups events into turns, nests subagents, and preserves unknown tools as other", () => {
+    const events: AgentEvent[] = [
+      {
+        type: "SessionStarted",
+        sessionID: "s1",
+        backend: "claude",
+        model: "claude-sonnet",
+        cwd: "/repo",
+      },
+      {
+        type: "UserPrompt",
+        turnID: "t1",
+        text: "Fix auth bug",
+        timestamp: "2026-12-07T10:00:00Z",
+      },
+      {
+        type: "Thinking",
+        turnID: "t1",
+        stepID: "st1",
+        text: "Need to inspect auth file",
+        timestamp: "2026-12-07T10:00:01Z",
+      },
+      {
+        type: "ToolCall",
+        turnID: "t1",
+        stepID: "st2",
+        tool: "Task",
+        input: { description: "Search callers" },
+        timestamp: "2026-12-07T10:00:02Z",
+      },
+      {
+        type: "ToolCall",
+        turnID: "t1",
+        stepID: "st2_child",
+        parentStepID: "st2",
+        tool: "Grep",
+        input: { pattern: "refresh" },
+        timestamp: "2026-12-07T10:00:03Z",
+      },
+      {
+        type: "ToolResult",
+        turnID: "t1",
+        stepID: "st2_child",
+        output: "src/http.ts:44",
+        isError: false,
+      },
+      {
+        type: "ToolResult",
+        turnID: "t1",
+        stepID: "st2",
+        output: "1 caller found",
+        isError: false,
+      },
+      {
+        type: "ToolCall",
+        turnID: "t1",
+        stepID: "st3",
+        tool: "CustomFutureTool",
+        input: { foo: "bar" },
+        timestamp: "2026-12-07T10:00:04Z",
+      },
+      {
+        type: "ToolResult",
+        turnID: "t1",
+        stepID: "st3",
+        output: "ok",
+        isError: false,
+      },
+      {
+        type: "AssistantText",
+        turnID: "t1",
+        text: "All fixed.",
+        isFinal: true,
+        timestamp: "2026-12-07T10:00:05Z",
+      },
+      {
+        type: "TurnCompleted",
+        turnID: "t1",
+        usage: { inputTokens: 100, outputTokens: 50, cacheRead: 25 },
+        costUSD: 0.01,
+        durationMs: 5000,
+      },
+    ];
+
+    const session = groupEvents(events);
+    expect(session.turns).toHaveLength(1);
+    const turn = session.turns[0]!;
+    expect(turn.steps).toHaveLength(3);
+    expect(turn.steps[1]!.kind).toBe("subagent");
+    expect(turn.steps[1]!.children).toHaveLength(1);
+    expect(turn.steps[1]!.children[0]!.output).toBe("src/http.ts:44");
+    expect(turn.steps[2]!.kind).toBe("other");
+    expect(turn.reply).toBe("All fixed.");
+    expect(turn.status).toBe("done");
+    expect(session.totalUsage.inputTokens).toBe(100);
+    expect(session.totalCostUSD).toBeCloseTo(0.01);
+    expect(formatStepSummary(turn)).toContain("3 steps");
+  });
+
+  it("parses fixtures/config.toml and applies watchlist highlights & pins", () => {
+    const toml = readFileSync(join(process.cwd(), "fixtures", "config.toml"), "utf8");
+    const cfg = parseConfigToml(toml);
+    expect(cfg.ui.auto_collapse).toBe(true);
+    expect(cfg.ui.theme).toBe("catppuccin-mocha");
+    expect(cfg.highlights.length).toBe(4);
+    expect(cfg.redact.patterns.length).toBe(2);
+
+    const grouper = new TurnGrouper();
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Run tests",
+      timestamp: "2026-12-07T10:00:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s1",
+      tool: "Bash",
+      input: { command: "npm test -- session.test.ts" },
+      timestamp: "2026-12-07T10:00:01Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t1",
+      stepID: "s1",
+      output: "FAIL src/auth/session.test.ts\nexit 1",
+      isError: true,
+      exitCode: 1,
+    });
+    const session = grouper.getSession();
+    applyHighlights(session, cfg.highlights);
+    const pinned = getPinnedSteps(session.turns[0]!);
+    expect(pinned).toHaveLength(1);
+    expect(pinned[0]!.highlights.map((h) => h.ruleName)).toEqual([
+      "Test Suites",
+      "Failures & Errors",
+    ]);
+  });
+
+  it("supports deep search, filtering, fuzzy matching, quickfix, redaction, and export", () => {
+    const grouper = new TurnGrouper({ sessionID: "exp-1", backend: "claude" });
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Check auth",
+      timestamp: "2026-12-07T10:00:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s1",
+      tool: "Edit",
+      input: { file_path: "src/auth/session.ts", old_string: "a", new_string: "refreshPromise" },
+      timestamp: "2026-12-07T10:00:01Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s2",
+      tool: "Bash",
+      input: { command: "npm test" },
+      timestamp: "2026-12-07T10:00:02Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t1",
+      stepID: "s2",
+      output: "Error: boom\nAPI_KEY=sk-1234567890abcdefghijklmnop",
+      isError: true,
+      exitCode: 1,
+    });
+    grouper.push({
+      type: "AssistantText",
+      turnID: "t1",
+      text: "Updated session.ts",
+      isFinal: true,
+    });
+
+    const session = grouper.getSession();
+    const hits = searchTurns(session.turns, "refreshPromise");
+    expect(hits.some((h) => h.target === "step" && h.stepID === "s1")).toBe(true);
+    expect(filterTurns(session.turns, "session\\.ts")).toHaveLength(1);
+    expect(filterTurns(session.turns, "nonexistent")).toHaveLength(0);
+    expect(fuzzyMatchTurns(session.turns, "auth")).toHaveLength(1);
+
+    const qf = buildQuickfixList(session.turns);
+    expect(qf.some((e) => e.kind === "error")).toBe(true);
+    expect(qf.some((e) => e.kind === "file" && e.filePath === "src/auth/session.ts")).toBe(true);
+
+    const redacted = redactText("API_KEY=secret123 sk-1234567890abcdefghijklmnop", {
+      patterns: ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"],
+    });
+    expect(redacted).not.toContain("secret123");
+    expect(redacted).not.toContain("sk-1234567890");
+
+    const md = exportMarkdown(session, {
+      redact: true,
+      redactPatterns: ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"],
+    });
+    expect(md).toContain("<details>");
+    expect(md).toContain("[REDACTED]");
+
+    const html = exportHtml(session, { redact: true });
+    expect(html).toContain("<!doctype html>");
+    expect(html).toContain('<details class="subthread">');
+  });
+
+  it("snapshots, diffs, detects conflicts on revert, and prunes refs in a git repo", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "thryd-git-test-"));
+    try {
+      execFileSync("git", ["init", "-b", "main"], { cwd: dir });
+      execFileSync("git", ["config", "core.autocrlf", "false"], { cwd: dir });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+      execFileSync("git", ["config", "user.name", "Tester"], { cwd: dir });
+
+      const filePath = join(dir, "app.txt");
+      writeFileSync(filePath, "line1\nline2\nline3\n", "utf8");
+      execFileSync("git", ["add", "app.txt"], { cwd: dir });
+      execFileSync("git", ["commit", "-m", "init"], { cwd: dir });
+
+      // Turn 1 modifies line1
+      const t1Before = await createGitSnapshot(dir, "s1", "turn1", "before");
+      writeFileSync(filePath, "line1-turn1\nline2\nline3\n", "utf8");
+      const t1After = await createGitSnapshot(dir, "s1", "turn1", "after");
+      expect(t1Before && t1After).toBeTruthy();
+
+      const diff1 = await getTreeDiff(dir, t1Before!.tree, t1After!.tree);
+      expect(diff1).toContain("-line1");
+      expect(diff1).toContain("+line1-turn1");
+
+      // Turn 2 modifies line1 again (conflict with reverting turn 1)
+      writeFileSync(filePath, "line1-turn2\nline2\nline3\n", "utf8");
+      const conflictRevert = await revertTurnDiff(dir, t1Before!.tree, t1After!.tree);
+      expect(conflictRevert.ok).toBe(false);
+      expect(conflictRevert.conflictMessage).toBeTruthy();
+      expect(readFileSync(filePath, "utf8")).toContain("line1-turn2");
+
+      // Restore turn1 state and revert cleanly
+      writeFileSync(filePath, "line1-turn1\nline2\nline3\n", "utf8");
+      const cleanRevert = await revertTurnDiff(dir, t1Before!.tree, t1After!.tree);
+      expect(cleanRevert.ok).toBe(true);
+      expect(readFileSync(filePath, "utf8")).toBe("line1\nline2\nline3\n");
+
+      const deleted = await gcGitSnapshots(dir, 0);
+      expect(deleted).toBeGreaterThanOrEqual(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+});

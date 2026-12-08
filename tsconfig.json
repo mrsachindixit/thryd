@@ -1,0 +1,14 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/adapter-claude" },
+    { "path": "packages/adapter-pi" },
+    { "path": "packages/adapter-opencode" },
+    { "path": "packages/adapter-agy" },
+    { "path": "packages/tui" },
+    { "path": "packages/cli" },
+    { "path": "packages/pi-thryd" },
+    { "path": "packages/opencode-thryd" }
+  ]
+}

@@ -1,0 +1,42 @@
+[ui]
+auto_collapse = true
+show_line_numbers = true
+theme = "catppuccin-mocha"
+
+[keymap]
+# Override any default, e.g.:
+# toggle = "o"
+
+# Highlight & pin important commands/outputs above the collapsed sub-thread
+[[highlights]]
+name = "Test Suites"
+match_tool = "Bash"
+pattern = "(npm test|pytest|go test|cargo test)"
+color = "green"
+pin_when_collapsed = true
+
+[[highlights]]
+name = "Failures & Errors"
+match_tool = "Bash"
+match_output = true
+pattern = "(FAIL|Error:|exit [1-9]|panic:)"
+color = "red"
+pin_when_collapsed = true
+bell = true
+
+[[highlights]]
+name = "Critical Files"
+match_tool = "Edit|Write"
+pattern = "(migrations/|auth/|schema\\.sql)"
+color = "yellow"
+pin_when_collapsed = true
+
+[[highlights]]
+name = "Dangerous Commands"
+match_tool = "Bash"
+pattern = "(git push --force|rm -rf|DROP TABLE)"
+color = "magenta"
+pin_when_collapsed = true
+
+[redact]
+patterns = ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"]

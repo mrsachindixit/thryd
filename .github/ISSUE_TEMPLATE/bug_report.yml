@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a rendering issue, adapter parsing bug, or terminal compatibility problem.
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend / Module
+      options:
+        - Standalone TUI — Claude Code (@thryd/adapter-claude)
+        - Standalone TUI — Pi Coding Agent (@thryd/adapter-pi)
+        - Standalone TUI — OpenCode (@thryd/adapter-opencode)
+        - Standalone TUI — Antigravity CLI (@thryd/adapter-agy)
+        - Native Pi Extension (pi-thryd)
+        - Native OpenCode Plugin (opencode-thryd)
+        - Offline Viewer / Export (--view / --export)
+        - Core / Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Terminal & Node Version
+      placeholder: e.g. Windows 11 / Windows Terminal, macOS / iTerm2, Linux / tmux · Node 22
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce (or sanitized JSONL snippet)
+      description: Please strip any secrets, personal paths, or private code before pasting.
+      render: text

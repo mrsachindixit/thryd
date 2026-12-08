@@ -1,0 +1,38 @@
+{
+  "name": "pi-thryd",
+  "version": "0.1.0",
+  "description": "Native Pi Coding Agent extension adding thryd forum-thread grouping, watchlist pins, deep search, quickfix, and Markdown/HTML export",
+  "license": "MIT",
+  "author": "mrsachindixit",
+  "homepage": "https://github.com/mrsachindixit/thryd#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrsachindixit/thryd.git",
+    "directory": "packages/pi-thryd"
+  },
+  "bugs": {
+    "url": "https://github.com/mrsachindixit/thryd/issues"
+  },
+  "keywords": ["pi", "pi-extension", "pi-coding-agent", "thryd", "forum-thread"],
+  "type": "module",
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@thryd/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@mariozechner/pi-coding-agent": "*"
+  },
+  "peerDependenciesMeta": {
+    "@mariozechner/pi-coding-agent": {
+      "optional": true
+    }
+  }
+}

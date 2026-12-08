@@ -1,0 +1,69 @@
+# =============================================================================
+# thryd — .gitignore (Public Repo vs. Private / Local / Temp Separation)
+# =============================================================================
+
+# --- Private, Local & Temporary Workspace (NEVER committed) ---
+.local/
+private/
+scratch/
+tmp/
+temp/
+.tmp-*
+*.local
+*.local.*
+*.private.*
+*.wip.*
+*.scratch.*
+
+# --- Secrets, Credentials & Environment Files ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+*.secrets
+.npmrc
+.pypirc
+
+# --- Local Agent / Tool State & Transcripts ---
+.claude/
+.pi/
+.opencode/
+.thryd/
+*.session.jsonl
+!fixtures/*.jsonl
+
+# --- Dependencies & Build Outputs ---
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+*.tgz
+
+# --- Generated Media & Binaries ---
+demo.gif
+thryd-linux-*
+thryd-darwin-*
+thryd-windows-*
+
+# --- Logs & Diagnostics ---
+*.log
+npm-debug.log*
+pnpm-debug.log*
+vitest-report.*
+
+# --- Editor & OS Artifacts ---
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
