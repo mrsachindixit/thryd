@@ -16,6 +16,7 @@ export interface HighlightRule {
   pattern: string;
   color: string;
   pin_when_collapsed: boolean;
+  auto_expand?: boolean;
   bell?: boolean;
 }
 
@@ -137,6 +138,7 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
           color: typeof h.color === "string" ? h.color : "yellow",
           pin_when_collapsed:
             typeof h.pin_when_collapsed === "boolean" ? h.pin_when_collapsed : false,
+          auto_expand: typeof h.auto_expand === "boolean" ? h.auto_expand : false,
           bell: typeof h.bell === "boolean" ? h.bell : false,
         }))
         .filter((h) => h.pattern.length > 0)

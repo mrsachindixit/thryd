@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-a6e3a1?style=flat-square)](./LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/Node-%3E%3D20-89b4fa?style=flat-square)](./package.json)
-[![Backends](https://img.shields.io/badge/Works_with-Claude_Code_·_Pi_·_OpenCode_·_agy-cba6f7?style=flat-square)](./docs/BACKENDS.md)
+[![Backends](https://img.shields.io/badge/Works_with-Claude_Code_·_Pi_·_OpenCode_·_agy-cba6f7?style=flat-square)](./docs/GUIDE.md#4-per-cli-deep-dive--setup)
 [![Local Only](https://img.shields.io/badge/Privacy-Local_Only_·_Zero_Credentials-f9e2af?style=flat-square)](./SECURITY.md)
 
 ---
@@ -23,7 +23,7 @@ Not everything in that stream matters equally. **Humans think in steps and stage
 
 `thryd` is a **front-end**, not a replacement: it drives your locally installed agent CLI without replacing your tools, MCP servers, `CLAUDE.md` / `GEMINI.md`, or authentication.
 
-**Custom Watchlist Highlights & Actionable Pins:** You can also define regex rules in `config.toml` for the exact terms, commands, test suites, error strings, or sensitive file paths (`migrations/`, `auth/`) that matter to *you*. Matching steps are **color-coded**, **pinned above the fold with `★`** so they stay visible even when the stage is collapsed, and **directly actionable** — press `Enter` (or click a pinned row) to open its full diff/stdout drawer immediately, `y` to yank, `|` to pipe its output to a shell command, or enable `bell = true` to fire a terminal bell / OSC 9 desktop notification when triggered.
+**Custom Watchlist Highlights & Actionable Pins:** You can also define regex rules in `config.toml` for the exact terms, commands, test suites, error strings, or sensitive file paths (`migrations/`, `auth/`) that matter to *you*. Matching steps are **color-coded**, **pinned above the fold with `★`** so they stay visible even when the stage is collapsed, and **directly actionable** — press `Enter` (or click a pinned row) to open its full diff/stdout drawer immediately, jump between highlights across the session with **`]h` / `[h`**, set **`auto_expand = true`** on failure or high-risk rules so those turns open automatically while calm turns stay folded, `y` to yank, `|` to pipe output to a shell command, or `bell = true` for a terminal bell / OSC 9 desktop notification.
 
 <p align="center">
   <img src="./docs/assets/hero-thread.svg" alt="thryd collapsible conversation view showing a collapsed turn with pinned edit and failing test, plus an expanded turn in Catppuccin Mocha TrueColor" width="100%" />
@@ -52,7 +52,7 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 
 | Feature | How to Use It (Keys / Commands / Flags) | Why It Matters |
 | --- | --- | --- |
-| **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `color`, `bell = true`); `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]` — clickable to inspect immediately and able to notify you in another tmux pane. |
+| **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `auto_expand = true`, `color`, `bell = true`); `]h` / `[h` (next/prev highlight), `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and `]h`/`[h` jumps straight from highlight to highlight. |
 | **Deep Regex Search & Turn Filtering** | `/` (forward), `?` (backward), `n` / `N` (next/prev), `*` (word under cursor), `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
 | **Modal Vim & `mutt` Keyboard Ergonomics** | `j`/`k` (`{count}j`), `J`/`K` or `]`/`[`, `Enter`/`Space`/`za`, `zM`/`zR`, `gg`/`G`, `Ctrl+D`/`Ctrl+U`, mouse click/scroll, `i`/`a` (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`) | Instead of fighting awkward scrollbars or re-typing long prompts inline, navigate huge 1,000-turn sessions from the home row, fold/unfold stages instantly, or compose multi-line prompts in `$EDITOR`. |
 | **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
@@ -97,6 +97,7 @@ match_output = true
 pattern = "(FAIL|Error:|exit [1-9]|panic:)"
 color = "red"
 pin_when_collapsed = true
+auto_expand = true           # Automatically expands the turn when an error occurs
 bell = true                  # Rings terminal bell / sends OSC 9 desktop notification
 
 [[highlights]]
@@ -114,12 +115,13 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 | Keys | Action | Keys | Action |
 | --- | --- | --- | --- |
 | `j` / `k` / `↑` / `↓` | Move focus (`{count}j` supported) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
-| `J` / `K` / `]` / `[` | Next / previous top-level turn | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
-| `Enter` / `Space` / `za` | Fold/unfold stage or inspect step/pin drawer | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
-| `zM` / `zR` | Collapse all / expand all stages | `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks`) |
-| `gg` / `G` | Jump to first / latest turn (resumes follow) | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
-| `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `i` / `a` (`Esc`) | Enter `INSERT` mode (`Shift+Enter` newline, `Ctrl+X Ctrl+E` `$EDITOR`) |
-| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `:` / `F1` / `Ctrl+C` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help / Interrupt |
+| `J` / `K` / `]]` / `[[` | Next / previous top-level turn | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
+| `]h` / `[h` | Jump next / previous highlighted step (`★`) | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
+| `Enter` / `Space` / `za` | Fold/unfold stage or inspect step/pin drawer | `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks`) |
+| `zM` / `zR` | Collapse all / expand all stages | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
+| `gg` / `G` | Jump to first / latest turn (resumes follow) | `i` / `a` (`Esc`) | Enter `INSERT` mode (`Shift+Enter` newline, `Ctrl+X Ctrl+E` `$EDITOR`) |
+| `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `:` / `F1` / `Ctrl+C` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help / Interrupt |
+| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `Ctrl+D` / `Ctrl+U` | Half-page scroll down / up |
 
 ---
 
@@ -220,11 +222,10 @@ flowchart LR
 
 | Guide | What's inside |
 | --- | --- |
-| [Visual User Guide](./docs/USER_GUIDE.md) | Before/after comparisons, screen anatomy, modal workflow diagram, watchlist recipes, git diff/undo, themes |
-| [Backends & Extensions Guide](./docs/BACKENDS.md) | Deep-dive setup for Claude Code, Pi (`pi-thryd`), OpenCode (`opencode-thryd`), and `agy` |
-| [Architecture](./ARCHITECTURE.md) | Tech stack decisions, dependency rules, wire protocols, permission handling |
-| [Workspace & Privacy Guide](./docs/WORKSPACE_AND_PRIVACY.md) | Public vs. private/local workspace separation, hygiene guard, release checklist |
-| [Security & Privacy Policy](./SECURITY.md) | Security guarantees and vulnerability reporting |
+| [Deep-Dive Guide](./docs/GUIDE.md) | Before/after visuals, modal & git-undo flowcharts, watchlist recipes (`auto_expand`, `]h`/`[h`), per-CLI deep dive & troubleshooting |
+| [Architecture](./ARCHITECTURE.md) | Tech stack decisions, dependency boundaries, wire protocols, zero-dependency `ScreenBuffer` design |
+| [Contributing & Hygiene](./CONTRIBUTING.md) | Package boundaries, adding new adapters, `.local/` private scratchpad, pre-commit privacy guard |
+| [Security & Privacy Policy](./SECURITY.md) | Zero-credential, zero-telemetry guarantees and vulnerability reporting |
 
 <details>
 <summary>🛠️ Develop & regenerate visuals</summary>

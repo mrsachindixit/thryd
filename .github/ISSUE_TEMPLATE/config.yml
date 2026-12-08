@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Usage & Configuration Guide
-    url: https://github.com/mrsachindixit/thryd/blob/main/docs/USER_GUIDE.md
-    about: Read the visual user guide, keybinding cheat sheet, and watchlist recipes before opening a question.
-  - name: Backends Guide (Claude Code, Pi, OpenCode)
-    url: https://github.com/mrsachindixit/thryd/blob/main/docs/BACKENDS.md
-    about: Setup and troubleshooting for each supported agent CLI and native extension.
+  - name: Deep-Dive Guide (Workflows, Watchlists & Backends)
+    url: https://github.com/mrsachindixit/thryd/blob/main/docs/GUIDE.md
+    about: Read the visual walkthrough, watchlist recipes, per-CLI setup, and troubleshooting guide first.
+  - name: Architecture Reference
+    url: https://github.com/mrsachindixit/thryd/blob/main/ARCHITECTURE.md
+    about: Review package boundaries, wire protocols, and renderer design.

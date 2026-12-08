@@ -24,11 +24,13 @@ import {
   gcGitSnapshots,
   getChangedFiles,
   getGitBranchInfo,
+  getHighlightedSteps,
   getTreeDiff,
   loadState,
   revertTurnDiff,
   saveState,
   searchTurns,
+  shouldAutoExpandTurn,
 } from "@thryd/core";
 import { type StyledLine, colorizeDiffLines, formatStepDetailLines } from "./highlight.js";
 import { type KeyEvent, parseKeyEvents } from "./keys.js";
@@ -156,7 +158,9 @@ export class ThrydApp {
   private highlightedTurns = new Set<string>();
   private autoExpandedTurnIDs = new Set<string>();
   private manuallyExpandedTurnIDs = new Set<string>();
+  private manuallyCollapsedTurnIDs = new Set<string>();
   private expandedSteps = new Set<string>();
+  private activeHighlightIdx = -1;
   private focusedIdx = 0;
   private scrollTop = 0;
   private followMode = true;
@@ -247,8 +251,14 @@ export class ThrydApp {
   private initCollapseState(): void {
     const sess = this.getSession();
     this.highlightedTurns.clear();
+    this.manuallyCollapsedTurnIDs.clear();
+    const hasAutoExpand = this.config.highlights.some((h) => h.auto_expand);
     for (const turn of sess.turns) {
-      if (!this.keepOpen && turn.status !== "running") {
+      if (hasAutoExpand) {
+        applyHighlightsToTurn(turn, this.config.highlights);
+        this.highlightedTurns.add(turn.id);
+      }
+      if (!this.keepOpen && turn.status !== "running" && !shouldAutoExpandTurn(turn)) {
         this.collapsedTurns.add(turn.id);
       }
     }
@@ -281,6 +291,9 @@ export class ThrydApp {
       const turn = session.turns.find((t) => t.id === event.turnID);
       if (turn) {
         applyHighlightsToTurn(turn, this.config.highlights);
+        if (shouldAutoExpandTurn(turn) && !this.manuallyCollapsedTurnIDs.has(turn.id)) {
+          this.collapsedTurns.delete(turn.id);
+        }
         if (event.type === "ToolResult") {
           const step = findStepById(turn.steps, event.stepID);
           if (step?.highlights.some((h) => h.bell)) {
@@ -302,8 +315,14 @@ export class ThrydApp {
       const turn = session.turns.find((t) => t.id === event.turnID) ?? prevRunning;
       if (turn) {
         applyHighlightsToTurn(turn, this.config.highlights);
-        if (!this.keepOpen && !this.manuallyExpandedTurnIDs.has(turn.id)) {
+        if (
+          !this.keepOpen &&
+          !this.manuallyExpandedTurnIDs.has(turn.id) &&
+          !shouldAutoExpandTurn(turn)
+        ) {
           this.collapsedTurns.add(turn.id);
+        } else if (shouldAutoExpandTurn(turn) && !this.manuallyCollapsedTurnIDs.has(turn.id)) {
+          this.collapsedTurns.delete(turn.id);
         }
         if (!this.readOnly && session.cwd) {
           void createGitSnapshot(session.cwd, session.sessionID, turn.id, "after").then((snap) => {
@@ -764,8 +783,9 @@ export class ThrydApp {
       "thryd Keybindings (Esc to close)",
       "─────────────────────────────────────────────────────────",
       "j / k          Move focus down / up ({count}j supported)",
-      "J / K / ] / [  Jump next / previous top-level turn",
-      "Enter / Space  Toggle sub-thread or inspect step drawer",
+      "J / K / ]] / [[ Jump next / previous top-level turn",
+      "]h / [h        Jump next / previous highlighted step (★)",
+      "Enter / Space  Toggle stage or inspect step/pin drawer",
       "zM / zR        Collapse all / Expand all sub-threads",
       "gg / G         Jump to first turn / latest turn (follow)",
       "Ctrl+D / U     Half-page down / up",
@@ -1243,6 +1263,17 @@ export class ThrydApp {
       }
       return;
     }
+    if (this.pendingKey === "]" || this.pendingKey === "[") {
+      const dir: 1 | -1 = this.pendingKey === "]" ? 1 : -1;
+      this.pendingKey = "";
+      this.followMode = false;
+      if (ev.key === "h") {
+        this.jumpHighlight(dir);
+      } else if (ev.key === "]" || ev.key === "[" || ev.key === "t") {
+        this.jumpRelativeTurn(dir);
+      }
+      return;
+    }
     if (this.pendingKey === "z") {
       this.pendingKey = "";
       if (ev.key === "a") {
@@ -1251,9 +1282,11 @@ export class ThrydApp {
         for (const t of this.getSession().turns) {
           this.collapsedTurns.add(t.id);
           this.manuallyExpandedTurnIDs.delete(t.id);
+          this.manuallyCollapsedTurnIDs.add(t.id);
         }
       } else if (ev.key === "R") {
         this.collapsedTurns.clear();
+        this.manuallyCollapsedTurnIDs.clear();
         for (const t of this.getSession().turns) {
           this.manuallyExpandedTurnIDs.add(t.id);
         }
@@ -1347,14 +1380,18 @@ export class ThrydApp {
         this.moveFocus(-count);
         break;
       case "J":
-      case "]":
         this.followMode = false;
         this.jumpRelativeTurn(1);
         break;
       case "K":
-      case "[":
         this.followMode = false;
         this.jumpRelativeTurn(-1);
+        break;
+      case "]":
+        this.pendingKey = "]";
+        break;
+      case "[":
+        this.pendingKey = "[";
         break;
       case "g":
         this.pendingKey = "g";
@@ -1487,9 +1524,11 @@ export class ThrydApp {
       if (this.collapsedTurns.has(turn.id)) {
         this.collapsedTurns.delete(turn.id);
         this.manuallyExpandedTurnIDs.add(turn.id);
+        this.manuallyCollapsedTurnIDs.delete(turn.id);
       } else {
         this.collapsedTurns.add(turn.id);
         this.manuallyExpandedTurnIDs.delete(turn.id);
+        this.manuallyCollapsedTurnIDs.add(turn.id);
       }
       return;
     }
@@ -1510,6 +1549,42 @@ export class ThrydApp {
         this.expandedSteps.add(step.id);
       }
     }
+  }
+
+  private jumpHighlight(dir: 1 | -1): void {
+    const visibleTurns = this.getVisibleTurns();
+    const allHighlights: Array<{ turnIndex: number; turn: ThreadTurn; step: StepNode }> = [];
+    for (let ti = 0; ti < visibleTurns.length; ti++) {
+      const turn = visibleTurns[ti]!;
+      if (!this.highlightedTurns.has(turn.id)) {
+        applyHighlightsToTurn(turn, this.config.highlights);
+        this.highlightedTurns.add(turn.id);
+      }
+      for (const step of getHighlightedSteps(turn)) {
+        allHighlights.push({ turnIndex: ti, turn, step });
+      }
+    }
+
+    if (allHighlights.length === 0) {
+      this.statusToast = "No highlighted steps";
+      return;
+    }
+
+    if (this.activeHighlightIdx < 0) {
+      this.activeHighlightIdx = dir === 1 ? 0 : allHighlights.length - 1;
+    } else {
+      this.activeHighlightIdx =
+        (this.activeHighlightIdx + dir + allHighlights.length) % allHighlights.length;
+    }
+
+    const hit = allHighlights[this.activeHighlightIdx]!;
+    if (!hit.step.pinned && this.collapsedTurns.has(hit.turn.id)) {
+      this.collapsedTurns.delete(hit.turn.id);
+      this.autoExpandedTurnIDs.add(hit.turn.id);
+    }
+    this.jumpToTurn(hit.turnIndex, hit.step.id);
+    const ruleLabel = hit.step.highlights[0]?.ruleName ?? hit.step.title;
+    this.statusToast = `Highlight ${this.activeHighlightIdx + 1}/${allHighlights.length}: ${ruleLabel}`;
   }
 
   private runSearch(query: string, backward: boolean): void {

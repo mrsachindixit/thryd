@@ -15,6 +15,7 @@ import {
   formatStepSummary,
   fuzzyMatchTurns,
   gcGitSnapshots,
+  getHighlightedSteps,
   getPinnedSteps,
   getTreeDiff,
   groupEvents,
@@ -22,6 +23,7 @@ import {
   redactText,
   revertTurnDiff,
   searchTurns,
+  shouldAutoExpandTurn,
 } from "../src/index.js";
 
 describe("@thryd/core", () => {
@@ -275,4 +277,43 @@ describe("@thryd/core", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30000);
+
+  it("parses auto_expand on highlight rules and detects turns that should auto-expand", () => {
+    const cfg = parseConfigToml(
+      readFileSync(join(process.cwd(), "fixtures", "config.toml"), "utf8"),
+    );
+    const failRule = cfg.highlights.find((h) => h.name === "Failures & Errors");
+    const testRule = cfg.highlights.find((h) => h.name === "Test Suites");
+    expect(failRule?.auto_expand).toBe(true);
+    expect(testRule?.auto_expand).toBe(false);
+
+    const grouper = new TurnGrouper();
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Run tests",
+      timestamp: "2026-12-08T10:00:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s1",
+      tool: "Bash",
+      input: { command: "npm test" },
+      timestamp: "2026-12-08T10:00:01Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t1",
+      stepID: "s1",
+      output: "FAIL auth.test.ts\nexit 1",
+      isError: true,
+    });
+    grouper.push({ type: "AssistantText", turnID: "t1", text: "1 test failed", isFinal: true });
+
+    const sess = grouper.getSession();
+    applyHighlights(sess, cfg.highlights);
+    expect(getHighlightedSteps(sess.turns[0]!)).toHaveLength(1);
+    expect(shouldAutoExpandTurn(sess.turns[0]!)).toBe(true);
+  });
 });

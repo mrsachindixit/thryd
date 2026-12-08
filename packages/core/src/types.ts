@@ -95,6 +95,7 @@ export interface HighlightMatch {
   color: string;
   pinWhenCollapsed: boolean;
   bell: boolean;
+  autoExpand?: boolean;
 }
 
 export interface StepNode {

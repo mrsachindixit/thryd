@@ -22,6 +22,7 @@ match_output = true
 pattern = "(FAIL|Error:|exit [1-9]|panic:)"
 color = "red"
 pin_when_collapsed = true
+auto_expand = true
 bell = true
 
 [[highlights]]
@@ -37,6 +38,7 @@ match_tool = "Bash"
 pattern = "(git push --force|rm -rf|DROP TABLE)"
 color = "magenta"
 pin_when_collapsed = true
+auto_expand = true
 
 [redact]
 patterns = ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"]

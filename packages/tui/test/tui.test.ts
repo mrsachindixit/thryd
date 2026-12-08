@@ -295,4 +295,106 @@ describe("@thryd/tui", () => {
     expect(buf.toPlainText()).toContain("Thread 1000/1000");
     expect(elapsed).toBeLessThan(100);
   });
+
+  it("auto-expands turns matching auto_expand highlight rules and jumps between highlights with ]h / [h", () => {
+    const cfg = structuredClone(DEFAULT_CONFIG);
+    const failRule = cfg.highlights.find((h) => h.name === "Failures & Errors")!;
+    failRule.auto_expand = true;
+
+    const grouper = new TurnGrouper({ sessionID: "hl-test", backend: "claude" });
+    // Turn 1: passing test (pinned, stays collapsed)
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Run unit tests",
+      timestamp: "2026-12-07T10:00:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s1",
+      tool: "Bash",
+      input: { command: "npm test" },
+      timestamp: "2026-12-07T10:00:01Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t1",
+      stepID: "s1",
+      output: "PASS (10 tests)",
+      isError: false,
+    });
+    grouper.push({
+      type: "AssistantText",
+      turnID: "t1",
+      text: "All unit tests pass.",
+      isFinal: true,
+    });
+    grouper.push({
+      type: "TurnCompleted",
+      turnID: "t1",
+      usage: { inputTokens: 10, outputTokens: 5, cacheRead: 0 },
+      durationMs: 100,
+    });
+
+    // Turn 2: failing test (matches Failures & Errors with auto_expand = true -> stays expanded!)
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t2",
+      text: "Run integration tests",
+      timestamp: "2026-12-07T10:01:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t2",
+      stepID: "s2",
+      tool: "Bash",
+      input: { command: "npm test -- int" },
+      timestamp: "2026-12-07T10:01:01Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t2",
+      stepID: "s2",
+      output: "FAIL db.test.ts\nexit 1",
+      isError: true,
+    });
+    grouper.push({
+      type: "AssistantText",
+      turnID: "t2",
+      text: "Integration test failed.",
+      isFinal: true,
+    });
+    grouper.push({
+      type: "TurnCompleted",
+      turnID: "t2",
+      usage: { inputTokens: 10, outputTokens: 5, cacheRead: 0 },
+      durationMs: 100,
+    });
+
+    const app = new ThrydApp({
+      initialSession: grouper.getSession(),
+      config: cfg,
+      noColor: true,
+      readOnly: true,
+      nowMs: FIXED_NOW,
+    });
+
+    const initialText = app.renderToBuffer(90, 26).toPlainText();
+    expect(initialText).toContain("[+] 1 step");
+    expect(initialText).toContain("[-] 1 step");
+
+    // Jump through highlights with ]h and [h
+    for (const ev of parseKeyEvents("]h")) app.handleKey(ev);
+    const afterNext1 = app.renderToBuffer(90, 26).toPlainText();
+    expect(afterNext1).toContain("Highlight 1/2");
+
+    for (const ev of parseKeyEvents("]h")) app.handleKey(ev);
+    const afterNext2 = app.renderToBuffer(90, 26).toPlainText();
+    expect(afterNext2).toContain("Highlight 2/2");
+
+    for (const ev of parseKeyEvents("[h")) app.handleKey(ev);
+    const afterPrev = app.renderToBuffer(90, 26).toPlainText();
+    expect(afterPrev).toContain("Highlight 1/2");
+  });
 });

@@ -72,6 +72,7 @@ function applyCompiledToStep(step: StepNode, compiled: readonly CompiledRule[]):
         color: rule.color,
         pinWhenCollapsed: rule.pin_when_collapsed,
         bell: Boolean(rule.bell),
+        autoExpand: Boolean(rule.auto_expand),
       });
       if (rule.pin_when_collapsed) {
         pinned = true;
@@ -121,4 +122,29 @@ export function getPinnedSteps(turn: ThreadTurn): StepNode[] {
   };
   visit(turn.steps);
   return result;
+}
+
+/** Return all steps matching at least one highlight rule in a turn (in traversal order). */
+export function getHighlightedSteps(turn: ThreadTurn): StepNode[] {
+  const result: StepNode[] = [];
+  const visit = (steps: StepNode[]): void => {
+    for (const s of steps) {
+      if (s.highlights.length > 0) result.push(s);
+      if (s.children.length > 0) visit(s.children);
+    }
+  };
+  visit(turn.steps);
+  return result;
+}
+
+/** True if any step (or nested child) in the turn matched a rule with `auto_expand = true`. */
+export function shouldAutoExpandTurn(turn: ThreadTurn): boolean {
+  const visit = (steps: StepNode[]): boolean => {
+    for (const s of steps) {
+      if (s.highlights.some((h) => h.autoExpand)) return true;
+      if (s.children.length > 0 && visit(s.children)) return true;
+    }
+    return false;
+  };
+  return visit(turn.steps);
 }
