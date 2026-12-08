@@ -1,4 +1,4 @@
-<h1><img src="./docs/assets/thryd-wordmark.svg" alt="thryd — conversation UI for coding CLIs" height="58"></h1>
+<h1><img src="./docs/assets/thryd-wordmark.svg" alt="thryd" height="56"></h1>
 
 **AI coding tools dump everything in sequence, even when most of it is noise. Humans think in steps, stages, and outcomes — `thryd` folds agent sessions into a clean, collapsible conversation view where what matters stays visible.**
 
