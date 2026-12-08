@@ -2,7 +2,7 @@
   "name": "thryd-monorepo",
   "private": true,
   "version": "0.1.0",
-  "description": "Forum-threaded terminal UI and native extensions for Claude Code, Pi, and OpenCode",
+  "description": "Collapsible conversational terminal UI and native extensions for Claude Code, Pi, OpenCode, and agy",
   "license": "MIT",
   "author": "mrsachindixit",
   "homepage": "https://github.com/mrsachindixit/thryd#readme",

@@ -209,7 +209,7 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
   sendKeys(app, "\r");
   const buf = app.renderToBuffer(98, 28);
   const rendered = renderBufferGroup(buf, {
-    title: "thryd — forum-threaded view (collapsed + expanded + ★ pins)",
+    title: "thryd — collapsible conversation view (collapsed + expanded + ★ pins)",
     badgeText: "claude",
     badgeColor: "#89b4fa",
   });

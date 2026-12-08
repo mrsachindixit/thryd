@@ -10,7 +10,7 @@ Type "thryd --view fixtures/sample-session.jsonl"
 Enter
 Sleep 1.5s
 
-# Navigate between collapsed forum threads
+# Navigate between collapsed conversation threads
 Type "k"
 Sleep 800ms
 Type "j"

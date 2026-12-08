@@ -1,7 +1,7 @@
 {
   "name": "@thryd/core",
   "version": "0.1.0",
-  "description": "UI-agnostic forum-thread data model, grouper, watchlist, search, git snapshots, and exporters for thryd",
+  "description": "UI-agnostic conversation-thread data model, grouper, watchlist, search, git snapshots, and exporters for thryd",
   "license": "MIT",
   "author": "mrsachindixit",
   "homepage": "https://github.com/mrsachindixit/thryd#readme",

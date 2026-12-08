@@ -1,6 +1,6 @@
-# `thryd` — Forum-Threaded Terminal UI for AI Coding Agents
+# `thryd` — Collapsible Conversational Terminal UI for AI Coding Agents
 
-Restructure noisy Claude Code, Pi, OpenCode, and Antigravity CLI (`agy`) logs into a clean, keyboard-driven **forum thread** with Reddit/HN indentation and Vim/`mutt` ergonomics.
+Restructure noisy Claude Code, Pi, OpenCode, and Antigravity CLI (`agy`) logs into a clean, keyboard-driven **conversation view** with stage-by-stage folding and Vim/`mutt` ergonomics.
 
 ## Quickstart
 

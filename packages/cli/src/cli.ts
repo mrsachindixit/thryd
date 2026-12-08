@@ -176,7 +176,7 @@ function parseTranscriptAuto(raw: string, backendHint?: BackendName): ThreadSess
 }
 
 function printHelp(): void {
-  process.stdout.write(`thryd — Forum-Threaded Terminal UI for AI Coding Agents
+  process.stdout.write(`thryd — Collapsible Conversational Terminal UI for AI Coding Agents
 
 Usage:
   thryd [options] ["initial prompt"]

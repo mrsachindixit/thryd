@@ -7,7 +7,7 @@ body:
     attributes:
       label: Area
       options:
-        - Forum-Thread UI / Layout
+        - Conversation View UI / Layout
         - Vim / Mutt Keymap & Drawers
         - Watchlist & Notifications
         - New Backend Adapter

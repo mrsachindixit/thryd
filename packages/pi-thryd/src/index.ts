@@ -167,7 +167,7 @@ export function createPiThrydExtension(configOverride?: ThrydConfig) {
     });
 
     pi.command("thryd", {
-      description: "Show forum-threaded summary of turns with watchlist pins",
+      description: "Show conversational thread summary of turns with watchlist pins",
       handler: async (_args, ctx) => {
         ctx.ui.notify(controller.formatCurrentThreadView(), "info");
       },

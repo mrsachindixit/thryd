@@ -1,6 +1,6 @@
 # `opencode-thryd` — Native OpenCode Plugin for `thryd`
 
-Bring `thryd`'s forum-thread grouping, `[+]` step badges, `★` watchlist auto-pinning, deep search, quickfix indexing, and Markdown/HTML export directly into **OpenCode**.
+Bring `thryd`'s conversation-thread grouping, `[+]` step badges, `★` watchlist auto-pinning, deep search, quickfix indexing, and Markdown/HTML export directly into **OpenCode**.
 
 ## Install
 

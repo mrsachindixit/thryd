@@ -1,6 +1,6 @@
 # `pi-thryd` — Native Pi Coding Agent Extension for `thryd`
 
-Bring `thryd`'s forum-thread grouping, `[+]` step summary badges, `★` watchlist auto-pinning, deep regex search, quickfix indexing, and redacted Markdown/HTML export directly inside **Pi Coding Agent**.
+Bring `thryd`'s conversation-thread grouping, `[+]` step summary badges, `★` watchlist auto-pinning, deep regex search, quickfix indexing, and redacted Markdown/HTML export directly inside **Pi Coding Agent**.
 
 ## Install
 
@@ -12,7 +12,7 @@ pi install npm:pi-thryd
 
 | Command | Description |
 | --- | --- |
-| `/thryd` | Show forum-threaded summary of every turn with `[+]` counts and `★` pins |
+| `/thryd` | Show conversational thread summary of every turn with `[+]` counts and `★` pins |
 | `/thryd-pins` | List only watchlist-pinned critical steps (tests, failures, sensitive edits) |
 | `/thryd-search <regex>` | Search across prompts, replies, thinking, and collapsed tool outputs |
 | `/thryd-files` | Quickfix view of all touched files and failed commands |

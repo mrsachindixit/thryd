@@ -1,6 +1,6 @@
-<h1><img src="./docs/assets/thryd-wordmark.svg" alt="thryd — threaded TUI" height="58"></h1>
+<h1><img src="./docs/assets/thryd-wordmark.svg" alt="thryd — conversation UI for coding CLIs" height="58"></h1>
 
-**AI coding agents dump everything in sequence, even when most of it is noise. Humans think in steps and stages — `thryd` folds agent sessions into a calm, collapsible forum thread where what matters stays visible.**
+**AI coding tools dump everything in sequence, even when most of it is noise. Humans think in steps, stages, and outcomes — `thryd` folds agent sessions into a clean, collapsible conversation view where what matters stays visible.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-a6e3a1?style=flat-square)](./LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/Node-%3E%3D20-89b4fa?style=flat-square)](./package.json)
@@ -9,30 +9,36 @@
 
 ---
 
-## 🎯 Why `thryd` exists
+## 🎯 What `thryd` solves
 
-AI coding tools are verbose by nature. Ask for one small fix and your terminal fills with hundreds of lines of internal reasoning, file reads, intermediate edits, and command output in one flat chronological stream.
+AI coding CLIs are verbose by nature. Ask for a targeted fix and your terminal fills with hundreds of lines of internal reasoning, file reads, intermediate edits, and command output in one flat chronological stream.
 
-Not everything in that stream matters equally. **Humans think in steps, stages, and outcomes** — *"what did I ask, what crucial things happened along the way, did the tests pass, and what is the answer?"* Current coding CLIs offer no visual way to read an interaction that way, leaving developers to scroll, squint, and piece the story back together.
+Not everything in that stream matters equally. **Humans think in steps and stages** — *"what did I ask, what critical actions happened along the way, did the tests pass, and what is the final answer?"* Current coding CLIs offer no visual way to read a session that way, leaving developers to scroll, hunt, and reconstruct context by hand.
 
-**`thryd` restructures every turn into a clean, collapsible forum thread:**
+**`thryd` restructures every turn into a clean, collapsible conversation thread:**
 
-- **Your prompt** sits at the top as a clear top-level post (`@you`).
-- **Intermediate thinking, file reads, edits, and shell commands** fold into a single `[+]` stage bar you can expand or collapse with one keypress.
-- **Crucial steps stay above the fold (`★`)** — you define watchlist rules for the keywords, test suites, errors, migrations, or sensitive files that matter to *you*, and `thryd` highlights and pins them right under the collapsed bar.
-- **The agent's final answer** sits cleanly underneath (`@claude` / `@pi` / `@opencode` / `@agy`).
+- **Your prompt (`@you`)** sits at the top as a clear starting point.
+- **Intermediate thinking, file reads, edits, and shell commands** collapse into a single `[+]` stage bar you can expand or fold with one keypress.
+- **The agent's final answer** (`@claude` / `@pi` / `@opencode` / `@agy`) sits directly underneath — readable at a glance, far less cognitively taxing to follow.
 
-The result is a **human-understandable, stage-by-stage view** of your AI coding session that is dramatically less taxing to read and review — without replacing your agent CLI, tools, MCP servers, or auth.
+`thryd` is a **front-end**, not a replacement: it drives your locally installed agent CLI without replacing your tools, MCP servers, `CLAUDE.md` / `GEMINI.md`, or authentication.
+
+**Custom Watchlist Highlights & Actionable Pins:** You can also define regex rules in `config.toml` for the exact terms, commands, test suites, error strings, or sensitive file paths (`migrations/`, `auth/`) that matter to *you*. Matching steps are **color-coded**, **pinned above the fold with `★`** so they stay visible even when the stage is collapsed, and **directly actionable** — press `Enter` (or click a pinned row) to open its full diff/stdout drawer immediately, `y` to yank, `|` to pipe its output to a shell command, or enable `bell = true` to fire a terminal bell / OSC 9 desktop notification when triggered.
 
 <p align="center">
-  <img src="./docs/assets/hero-thread.svg" alt="thryd forum-threaded terminal UI showing a collapsed turn with pinned edit and failing test, plus an expanded turn in Catppuccin Mocha TrueColor" width="100%" />
+  <img src="./docs/assets/hero-thread.svg" alt="thryd collapsible conversation view showing a collapsed turn with pinned edit and failing test, plus an expanded turn in Catppuccin Mocha TrueColor" width="100%" />
 </p>
 
 ---
 
-## 🔌 Enabled for 4 Major Coding CLIs
+## 🔌 Available for 4 Mainstream Coding CLIs
 
-`thryd` is a **front-end**, not a replacement. One shared core drives your own locally installed coding CLI — **Claude Code**, **Pi Coding Agent**, **OpenCode**, and **Antigravity CLI (`agy`)** — plus first-class native extensions (`pi-thryd` and `opencode-thryd`) if you prefer to stay inside Pi or OpenCode.
+`thryd` works across four popular terminal coding agents today:
+
+- **Standalone Modal TUI (`thryd`)** — works out of the box with **Claude Code**, **Pi Coding Agent**, **OpenCode**, and **Antigravity CLI (`agy`)** by driving each tool's native headless streaming protocol.
+- **Native Host Extensions** — if you prefer staying inside Pi or OpenCode's own interface, install **`pi-thryd`** (`pi install npm:pi-thryd`) or **`opencode-thryd`** (`npm install opencode-thryd`).
+- **One Shared Core (`@thryd/core`)** — all four standalone adapters and both native extensions share the exact same turn grouping, watchlist rules, deep search index, quickfix builder, and redacted exporters.
+- **How Claude Code (and `agy`) differ:** Pi and OpenCode expose native TypeScript plugin/extension APIs inside their own TUIs, whereas Claude Code and `agy` do not expose a TUI rendering plugin API — so `thryd` drives them via their official bidirectional `stream-json` modes (and reads their native transcripts read-only). **Claude Code** additionally exposes the richest headless control protocol today, giving `thryd` full inline bidirectional permission approval cards (`control_request` / `control_response`) and nested subagent (`Task` tool) step trees.
 
 <p align="center">
   <img src="./docs/assets/backends-showcase.svg" alt="thryd running on Claude Code, Pi Coding Agent, OpenCode, and Antigravity CLI (agy)" width="100%" />
@@ -40,20 +46,22 @@ The result is a **human-understandable, stage-by-stage view** of your AI coding 
 
 ---
 
-## ✨ What else you get (beyond folding)
+## ✨ Power Features (Beyond the Conversation View)
 
-Once an agent session is structured as turns and steps instead of flat scrollback, classic Unix / Vim / `mutt` power tools work naturally on top of it:
+Once an interaction is modeled as structured turns and stages instead of flat scrollback, classic keyboard-first developer tools become possible across every session:
 
-| | You want to… | In `thryd` | Instead of… |
-| --- | --- | --- | --- |
-| 📌 | Never miss a test failure, migration edit, or risky command | **Watchlist `★` pins** (`config.toml` + optional bell/OSC 9) | Scrolling past 300 lines of logs |
-| 🔎 | Find a symbol, error, or command inside collapsed work | **`/` & `?` deep regex search** (auto-expands hits) | Losing tool output to scrollback |
-| 🛡️ | Approve or inspect risky tool calls in headless runs | **Inline approval cards** (`[y]` `[a]` `[n]` `[d]`) | Blind auto-approve or broken prompts |
-| 🔀 | See the net change of an entire turn — or safely undo it | **`d` net diff & `u` conflict-checked revert** (`refs/thryd/*`) | Reading 6 sequential edits or risking `git stash` |
-| 📋 | Jump straight to every touched file or failed command | **`Ctrl+G` / `:copen` Quickfix drawer** (`o` opens `$EDITOR`) | Hunting filenames through chat history |
-| 🧭 | Jump across turns, bookmarks, or past sessions | **`J`/`K`, `m{a-z}` marks, `Ctrl+P` picker** (`Tab` -> sessions) | Re-running commands to find old context |
-| 🔧 | Reuse an answer or step output in your shell | **`y`/`Y` yank & `\| <cmd>` Unix pipe** (`\| jq`, `\| git apply`) | Mouse-selecting wrapped terminal lines |
-| 📤 | Share a readable agent session in a PR, issue, or gist | **`:w` / `--export` Markdown & single-file HTML + `--redact`** | Pasting walls of raw terminal text |
+| Feature | How to Use It (Keys / Commands / Flags) | Why It Matters |
+| --- | --- | --- |
+| **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `color`, `bell = true`); `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]` — clickable to inspect immediately and able to notify you in another tmux pane. |
+| **Deep Regex Search & Turn Filtering** | `/` (forward), `?` (backward), `n` / `N` (next/prev), `*` (word under cursor), `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
+| **Modal Vim & `mutt` Keyboard Ergonomics** | `j`/`k` (`{count}j`), `J`/`K` or `]`/`[`, `Enter`/`Space`/`za`, `zM`/`zR`, `gg`/`G`, `Ctrl+D`/`Ctrl+U`, mouse click/scroll, `i`/`a` (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`) | Instead of fighting awkward scrollbars or re-typing long prompts inline, navigate huge 1,000-turn sessions from the home row, fold/unfold stages instantly, or compose multi-line prompts in `$EDITOR`. |
+| **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
+| **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
+| **Quickfix File & Error Drawer** | `Ctrl+G` or `:copen` (`Enter` jumps to step, `o` opens file in `$EDITOR` at line) | Instead of hunting file paths and stack traces through chat history, get one Vim-style index of every file touched (`Read`/`Edit`/`Write`) and every failed command across the session. |
+| **Persistent Marks & Multi-Backend Picker** | `m{a-z}` (set bookmark), `'{a-z}` (jump), `:marks`, `Ctrl+P` (fuzzy turn picker; `Tab` switches to sessions across all 4 CLIs) | Instead of losing track of important turns in marathon debugging sessions, bookmark key moments persistently and jump between turns or past sessions from Claude, Pi, OpenCode, and `agy`. |
+| **Yank & Unix Pipe** | `y` (copy reply/code/command via OSC 52 + native clipboard), `Y` (copy full turn as Markdown), `\| <cmd>` (pipe to `jq`, `git apply`, `grep`, etc.) | Instead of mouse-selecting wrapped terminal lines, copy clean text or pipe any agent reply or tool stdout straight into standard Unix tools and inspect the result in a drawer. |
+| **Shareable Exports & Secret Redaction** | `:w thread.md`, `:w thread.html`, or CLI `--view <file> --export <out> --redact` (`[redact]` regex patterns in `config.toml`) | Instead of pasting walls of raw terminal logs into PRs or issues, export collapsible GitHub-Flavored Markdown (`<details>`) or a self-contained HTML page with external paths and API keys scrubbed. |
+| **Themes & Terminal Accessibility** | `:theme catppuccin-mocha \| nord \| high-contrast \| ansi16`, `--ascii`, `--no-color` / `NO_COLOR=1`, `--keep-open` | Instead of broken glyphs or unreadable colors on older terminals, SSH, or `tmux`, adapt cleanly across Windows Terminal, macOS, and Linux with full keyboard accessibility. |
 
 <table>
 <tr>
@@ -62,15 +70,19 @@ Once an agent session is structured as turns and steps instead of flat scrollbac
   <br /><sub><b>Deep <code>/</code> Regex Search</b> — searches prompts, replies, thinking &amp; collapsed steps, auto-expanding hits</sub>
 </td>
 <td width="50%" align="center">
-  <img src="./docs/assets/approval-card.svg" alt="Inline permission approval card inside sub-thread" width="100%" />
+  <img src="./docs/assets/approval-card.svg" alt="Inline permission approval card inside active stage" width="100%" />
   <br /><sub><b>Inline Permission Cards</b> — <code>[y]</code> allow once · <code>[a]</code> allow session · <code>[n]</code> deny · <code>[d]</code> inspect</sub>
 </td>
 </tr>
 </table>
 
-### Highlight the keywords & steps that matter to you (`~/.config/thryd/config.toml`)
+### Sample Watchlist Configuration (`~/.config/thryd/config.toml`)
 
 ```toml
+[ui]
+auto_collapse = true
+theme = "catppuccin-mocha"
+
 [[highlights]]
 name = "Test Suites"
 match_tool = "Bash"
@@ -85,7 +97,7 @@ match_output = true
 pattern = "(FAIL|Error:|exit [1-9]|panic:)"
 color = "red"
 pin_when_collapsed = true
-bell = true                  # Rings terminal bell / sends OSC 9 desktop alert
+bell = true                  # Rings terminal bell / sends OSC 9 desktop notification
 
 [[highlights]]
 name = "Sensitive Files"
@@ -97,85 +109,91 @@ pin_when_collapsed = true
 
 See [fixtures/config.toml](./fixtures/config.toml) for the complete sample config (including `[redact]` patterns and `[keymap]` overrides).
 
+### Keyboard Reference (`NORMAL` & `INSERT` Modes)
+
+| Keys | Action | Keys | Action |
+| --- | --- | --- | --- |
+| `j` / `k` / `↑` / `↓` | Move focus (`{count}j` supported) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
+| `J` / `K` / `]` / `[` | Next / previous top-level turn | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
+| `Enter` / `Space` / `za` | Fold/unfold stage or inspect step/pin drawer | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
+| `zM` / `zR` | Collapse all / expand all stages | `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks`) |
+| `gg` / `G` | Jump to first / latest turn (resumes follow) | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
+| `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `i` / `a` (`Esc`) | Enter `INSERT` mode (`Shift+Enter` newline, `Ctrl+X Ctrl+E` `$EDITOR`) |
+| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `:` / `F1` / `Ctrl+C` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help / Interrupt |
+
 ---
 
-## 🚀 How to enable it in your tool
+## 👀 Quick Preview (Zero Tokens Spent)
 
-### 1. Install `thryd` (or try zero-install via `npx`)
+Want to feel how `thryd` works before connecting any live coding CLI or spending tokens? Open one of the bundled offline transcripts:
 
 ```bash
-# Run immediately with npx
+# Preview a multi-turn Claude Code session (with subagents, pinned edits, and test output)
+npx thryd --view fixtures/real-claude-session.jsonl
+
+# Or preview the other 3 backend transcript shapes
+npx thryd --view fixtures/agy-session.jsonl
+npx thryd --view fixtures/pi-session.jsonl
+npx thryd --view fixtures/opencode-session.jsonl
+
+# Or export any transcript to collapsible Markdown or standalone HTML with redaction
+npx thryd --view fixtures/sample-session.jsonl --export thread.html --redact
+```
+
+*(If running from a local clone of this repo, substitute `node packages/cli/dist/thryd.bundle.cjs` for `npx thryd` after `pnpm run build`.)*
+
+---
+
+## 🚀 Install & Enable in Your Coding CLI
+
+### Install
+
+```bash
+# Run immediately with npx (Node.js >= 20)
 npx thryd
 
 # Or install globally
 npm install -g thryd
 ```
 
-Prebuilt single-file binaries for **Linux (`x64`)**, **macOS (`arm64`)**, and **Windows (`x64`)** are built via [GitHub Releases](https://github.com/mrsachindixit/thryd/releases).
+Prebuilt single-file executables for **Linux (`x64`)**, **macOS (`arm64`)**, and **Windows (`x64`)** are published on [GitHub Releases](https://github.com/mrsachindixit/thryd/releases).
 
-### 2. Try it offline first (zero tokens spent)
+### Enable per Coding CLI
 
-```bash
-thryd --view fixtures/real-claude-session.jsonl
-thryd --view fixtures/agy-session.jsonl
-thryd --view fixtures/pi-session.jsonl
-thryd --view fixtures/opencode-session.jsonl
-```
-
-### 3. Enable with your coding CLI
-
-| Tool | Standalone TUI (`thryd`) | Native Extension / Plugin |
+| Coding CLI | Launch Standalone `thryd` TUI | Optional Native Host Extension |
 | --- | --- | --- |
-| **Claude Code** | `thryd --backend claude` *(auto-discovers `~/.claude/projects`, supports `--resume <id>`)* | — *(uses official `claude -p --output-format stream-json`)* |
-| **Pi Coding Agent** | `thryd --backend pi` *(uses `pi --mode rpc` + `~/.pi/agent/sessions`)* | `pi install npm:pi-thryd` *(adds `/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`)* |
-| **OpenCode** | `thryd --backend opencode` *(uses `opencode run --format json` / server SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
-| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(uses `agy -p --input-format stream-json --output-format stream-json` + read-only brain transcripts)* | — *(native `agy` CLI bridge)* |
+| **Auto-detect** | `thryd` *(checks `PATH` for `claude`, `pi`, `opencode`, `agy` and remembers your choice)* | — |
+| **Claude Code** | `thryd --backend claude` *(or `thryd --backend claude --resume <id>`)* | Uses official `claude -p --output-format stream-json` |
+| **Pi Coding Agent** | `thryd --backend pi` *(drives `pi --mode rpc`)* | `pi install npm:pi-thryd` (`/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`) |
+| **OpenCode** | `thryd --backend opencode` *(drives `opencode run --format json` / SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
+| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy -p --input-format stream-json --output-format stream-json`)* | Uses official `agy` streaming JSON + read-only brain transcripts |
 
-Running `thryd` with no flags auto-detects installed CLIs on your `PATH` and remembers your last choice.
+### Where Capabilities Differ (Standalone vs. Native Extensions)
 
-### Backend Feature Matrix
+All four CLIs get the full collapsible conversation TUI, watchlist `★` pins, deep `/` search, quickfix drawer, per-turn git diff/undo, and redacted Markdown/HTML export when run via standalone `thryd`. Here is how the protocols and native host extensions differ:
 
-| Capability | `claude` | `pi` | `opencode` | `agy` | `pi-thryd` | `opencode-thryd` |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Collapsible forum threads & `[+]` badges | Yes | Yes | Yes | Yes | `/thryd` | `formatThreadSummary()` |
-| Watchlist highlights & `★` auto-pinning | Yes | Yes | Yes | Yes | `/thryd-pins` | `formatPinnedSummary()` |
-| Deep regex search across collapsed steps | Yes | Yes | Yes | Yes | `/thryd-search` | `search()` |
-| Quickfix touched files & failed commands | Yes | Yes | Yes | Yes | `/thryd-files` | `getQuickfixList()` |
-| Inline permission approval cards | `stream-json` | RPC confirm | Server SSE | Host mode/flags | Host native | Host native |
-| Per-turn git snapshots, net diff & safe undo | Yes | Yes | Yes | Yes | — | — |
-| Native session discovery & `--resume` | `~/.claude/projects` | `~/.pi/agent/sessions` | Local sessions dir | `~/.gemini/antigravity-cli/brain` | Host native | Host native |
-| Markdown / HTML export + `--redact` | Yes | Yes | Yes | Yes | `/thryd-export` | `exportSession()` |
-
-<details>
-<summary>⌨️ Keybinding Cheat Sheet (<code>NORMAL</code> mode)</summary>
-
-| Key | Action |
-| --- | --- |
-| `j` / `k` / `↓` / `↑` | Move focus between posts, sub-threads, and steps (`{count}j` supported) |
-| `J` / `K` / `]` / `[` | Jump to next / previous top-level turn |
-| `Enter` / `Space` / `za` | Toggle sub-thread fold or open syntax-highlighted step diff/output drawer |
-| `zM` / `zR` | Collapse all / expand all sub-threads |
-| `gg` / `G` | Jump to first turn / latest turn (and resume follow mode) |
-| `Ctrl+D` / `Ctrl+U` | Half-page down / up |
-| `/` / `?` / `n` / `N` / `*` | Deep regex search across prompts, replies, thinking, and collapsed tool output |
-| `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks` lists them) |
-| `Ctrl+P` | Fuzzy turn picker (`Tab` switches to multi-backend sessions picker) |
-| `Ctrl+G` / `:copen` | Quickfix drawer for touched files & failed commands (`o` opens in `$EDITOR`) |
-| `d` / `u` | Per-turn net git diff / conflict-checked turn revert |
-| `y` / `Y` | Yank focused reply/output (or full turn as Markdown) |
-| `\| <cmd>` | Pipe focused reply or step output to a shell command |
-| `i` / `a` | Enter `INSERT` mode (`Shift+Enter` newline, `Ctrl+X Ctrl+E` `$EDITOR`, `Esc` normal) |
-| `:` | Command-line mode (`:w`, `:filter`, `:marks`, `:theme`, `:set keepopen`, `:gc`, `:q`) |
-| `F1` / `:help` | Interactive keybinding help overlay |
-| `Ctrl+C` | Interrupt running turn (press twice within 1s to quit) |
-
-</details>
+| Difference | Standalone (`claude`) | Standalone (`pi`) | Standalone (`opencode`) | Standalone (`agy`) | `pi-thryd` (Native) | `opencode-thryd` (Native) |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Wire protocol** | `stream-json` (bidir) | `pi --mode rpc` | `run --format json` / SSE | `stream-json` (bidir) | Pi Extension API | OpenCode Plugin hooks |
+| **Permission approvals** | Inline `APPROVAL` card | Inline RPC confirm card | Server SSE permission | Host `--mode` / flags | Host native | Host native |
+| **Nested subagent trees** | Yes (`parentToolUseId`) | Flat steps | Flat steps | Flat steps | Host native | Host native |
+| **Session discovery (read-only)** | `~/.claude/projects` | `~/.pi/agent/sessions` | Local sessions dir | `~/.gemini/antigravity-cli/brain` | Host native | Host native |
+| **Interactive TUI & git diff/undo** | Full (`@thryd/tui`) | Full (`@thryd/tui`) | Full (`@thryd/tui`) | Full (`@thryd/tui`) | Slash commands only | Programmatic API / hooks |
 
 ---
 
 ## 🏗️ Architecture & Philosophy
 
-All four standalone adapters and both native extensions sit on top of one UI-agnostic **`@thryd/core`** package. Package boundaries are enforced automatically in lint & CI (`scripts/check-deps.mjs`).
+### Philosophy
+
+1. **Stages, not scrollback.** Optimize for human comprehension and low cognitive load — collapse routine mechanics by default, surface critical signals (`★`), and keep full details one keystroke away.
+2. **Front-end, never a fork.** Wrap your existing coding CLI instead of re-implementing agent loops, tools, MCP servers, or auth. Your provider setup stays untouched.
+3. **Local-only and non-destructive.** Zero credentials read or stored, zero telemetry, read-only on agent transcripts, and private `refs/thryd/*` git snapshots that never touch your staging index, `HEAD`, or `git stash`.
+4. **Instant, dependency-free rendering.** A custom 2D character-cell `ScreenBuffer` with CSI 2026 synchronized output keeps cold start and scrolling under 100 ms even on 1,000-turn / 50,000-step sessions across Windows Terminal, macOS, Linux, and `tmux`.
+
+### Architecture
+
+All four backend adapters and both native extensions depend only on the UI-agnostic **`@thryd/core`** package (enforced automatically by `scripts/check-deps.mjs` in lint & CI):
 
 ```mermaid
 flowchart LR
@@ -194,16 +212,11 @@ flowchart LR
     CORE --> OC["opencode-thryd\n(Native OpenCode Plugin)"]
 ```
 
-### Design Principles & Privacy
-
-- **Zero credentials, zero telemetry:** `thryd` never reads, stores, proxies, or extracts API keys or OAuth tokens. It launches your locally installed CLI (`claude`, `pi`, `opencode`, or `agy`), which authenticates using its own configuration. Please refer to each provider's terms of service regarding which account types may be used with third-party front-ends.
-- **Read-only on agent transcripts:** `thryd` never modifies `~/.claude/projects`, `~/.pi/agent/sessions`, or `~/.gemini/antigravity-cli/brain`.
-- **Safe git snapshots:** Per-turn checkpoints use a temporary `GIT_INDEX_FILE` under private `refs/thryd/*` — your staging index, `HEAD`, branches, and `git stash` are never touched.
-- **Zero-dependency differential TUI:** Custom 2D character-cell `ScreenBuffer` with CSI 2026 synchronized output renders a 1,000-turn / 50,000-step session in under 100 ms with zero flicker across Windows Terminal, macOS, Linux, and `tmux`.
+> **Authentication & Provider Policy:** `thryd` never reads, stores, proxies, or extracts credentials or OAuth tokens. It launches your own locally installed agent CLI (`claude`, `pi`, `opencode`, or `agy`), which authenticates using its own configuration. Please refer to each provider's terms of service regarding which account types may be used with third-party front-ends.
 
 ---
 
-## 📚 Documentation
+## 📚 Documentation & Development
 
 | Guide | What's inside |
 | --- | --- |
@@ -234,6 +247,6 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for package boundaries and how to add a
 
 ## 📜 License & Copyright
 
-Copyright © 2026 **thryd** contributors.
+Copyright © 2026 **Sachin Dixit**.
 
 Licensed under the **[MIT License](./LICENSE)** — use it, modify it, and ship it freely at home or at work. Improvements, new backend adapters, and bug reports are welcome via issues and pull requests.

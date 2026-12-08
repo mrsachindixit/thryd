@@ -102,7 +102,7 @@ You can use `thryd` with **Pi** in two ways:
 
 ### Option A — Standalone Modal TUI (`thryd --backend pi`)
 Drives `pi --mode rpc` over strict `\n`-delimited JSONL framing:
-- Streams `tool_execution_start`, `tool_execution_end`, `message_update`, `message_end`, and `agent_end` into collapsible forum threads.
+- Streams `tool_execution_start`, `tool_execution_end`, `message_update`, `message_end`, and `agent_end` into collapsible conversation threads.
 - Translates Pi `extension_ui_request` (`method: "confirm"`) events into `thryd` inline approval cards and writes `extension_ui_response` back on stdin.
 - Discovers existing Pi transcripts under `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_DIR/sessions`) for `Ctrl+P` -> `Tab` session switching and `--resume`.
 
@@ -123,7 +123,7 @@ Available slash commands inside Pi:
 
 | Command | Action |
 | --- | --- |
-| `/thryd` | Show forum-threaded summary of all turns with `[+]` counts and `★` pins |
+| `/thryd` | Show conversational thread summary of all turns with `[+]` counts and `★` pins |
 | `/thryd-pins` | Show only watchlist-pinned steps (tests, errors, critical file edits) |
 | `/thryd-search <regex>` | Deep search across prompts, replies, thinking, and collapsed tool outputs |
 | `/thryd-files` | Quickfix list of touched files and failed commands |
@@ -166,7 +166,7 @@ Hooks wired automatically via `createOpenCodeThryd()`:
 - Spawns your local `agy` binary in bidirectional streaming JSON mode:
   `agy -p --input-format stream-json --output-format stream-json [--resume <id>] [--mode auto|plan|accept-edits]`
 - Parses both live `stream-json` NDJSON events (`init`, `tool_use`, `tool_result`, `assistant`, `result`) and native `agy` conversation transcripts (`USER_INPUT`, `PLANNER_RESPONSE`, `GENERIC`) stored under `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (read-only).
-- Automatically strips internal `<USER_REQUEST>` / `<ADDITIONAL_METADATA>` wrappers from saved transcripts and maps `agy` tools (`read_file`, `edit_file`, `write_file`, `run_command`, `search_web`, `invoke_subagent`) to clean forum steps and watchlist pins.
+- Automatically strips internal `<USER_REQUEST>` / `<ADDITIONAL_METADATA>` wrappers from saved transcripts and maps `agy` tools (`read_file`, `edit_file`, `write_file`, `run_command`, `search_web`, `invoke_subagent`) to clean conversation steps and watchlist pins.
 
 ### Common Commands
 ```bash
@@ -186,7 +186,7 @@ thryd --view fixtures/agy-session.jsonl
 
 | Capability | `thryd` (Claude) | `thryd` (Pi) | `thryd` (OpenCode) | `thryd` (`agy`) | `pi-thryd` (Native) | `opencode-thryd` (Native) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Collapsible `[+]` forum threads | Yes | Yes | Yes | Yes | `/thryd` | `formatThreadSummary()` |
+| Collapsible `[+]` conversation threads | Yes | Yes | Yes | Yes | `/thryd` | `formatThreadSummary()` |
 | Watchlist `★` auto-pinning (`config.toml`) | Yes | Yes | Yes | Yes | `/thryd-pins` | `formatPinnedSummary()` |
 | Deep regex search across collapsed steps | `/` `?` `*` | `/` `?` `*` | `/` `?` `*` | `/` `?` `*` | `/thryd-search` | `search()` |
 | Quickfix touched files & errors | `Ctrl+G` / `:copen` | `Ctrl+G` / `:copen` | `Ctrl+G` / `:copen` | `Ctrl+G` / `:copen` | `/thryd-files` | `getQuickfixList()` |

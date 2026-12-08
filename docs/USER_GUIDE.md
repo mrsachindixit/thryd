@@ -1,6 +1,6 @@
 # `thryd` Visual User Guide
 
-> **Turn flat, noisy AI coding agent scrollback into a calm, keyboard-driven forum thread.**
+> **Turn flat, noisy AI coding agent scrollback into a calm, keyboard-driven conversation view.**
 
 [![Back to README](https://img.shields.io/badge/←_Back_to-README-1e1e2e?style=flat-square)](../README.md)
 [![Backends Guide](https://img.shields.io/badge/Backends-Claude_·_Pi_·_OpenCode-89b4fa?style=flat-square)](./BACKENDS.md)
@@ -8,14 +8,14 @@
 
 ---
 
-## 1. Before & After: Why Forum Threads?
+## 1. Before & After: Why a Collapsible Conversation View?
 
 In standard CLI coding agents, a single prompt can emit 250+ lines of thinking blocks, file reads, edit diffs, and command stdout — burying your conversation in scroll clutter.
 
 <table>
 <tr>
 <th width="48%">Before (Flat Chronological Log)</th>
-<th width="52%">After (<code>thryd</code> Forum Thread)</th>
+<th width="52%">After (<code>thryd</code> Conversation View)</th>
 </tr>
 <tr>
 <td>
