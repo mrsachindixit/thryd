@@ -65,6 +65,10 @@ refreshPromise lock. All 14 auth tests pass.
 
 ## 2. Anatomy of the `thryd` Interface
 
+<p align="center">
+  <img src="./assets/hero-thread.svg" alt="thryd real Catppuccin Mocha TrueColor interface showing collapsed turn with pins and expanded turn" width="100%" />
+</p>
+
 ```text
 ┌─ thryd ─────────────────────────────────────── backend: claude · main* ─┐  ◄── ① Header (active backend + git branch/dirty)
 │                                                                         │
@@ -140,6 +144,10 @@ stateDiagram-v2
 ---
 
 ## 4. Deep Search, Filtering & Quickfix
+
+<p align="center">
+  <img src="./assets/search-hit.svg" alt="Deep regex search auto-expanding collapsed step in thryd" width="92%" />
+</p>
 
 Standard CLI agents lose tool output once it scrolls off-screen or gets folded. `thryd` indexes **everything** — prompts, replies, thinking, diffs, and collapsed stdout.
 
@@ -226,6 +234,10 @@ flowchart LR
 ---
 
 ## 7. Inline Permission Approval Cards
+
+<p align="center">
+  <img src="./assets/approval-card.svg" alt="Inline permission approval card in thryd" width="92%" />
+</p>
 
 When a backend asks for tool authorization in headless mode, `thryd` renders an inline approval card right inside the active sub-thread and switches the status bar to **`APPROVAL`** mode:
 

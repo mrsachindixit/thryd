@@ -1,0 +1,328 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1110" height="718" viewBox="0 0 1110 718" role="img">
+<g transform="translate(12,12)">
+<rect x="0" y="0" width="535" height="339" rx="12" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+<path d="M12,0 H523 Q535,0 535,12 V30 H0 V12 Q0,0 12,0 Z" fill="#181825"/>
+<line x1="0" y1="30" x2="535" y2="30" stroke="#313244" stroke-width="1"/>
+<circle cx="18" cy="15" r="5.5" fill="#f38ba8"/>
+<circle cx="36" cy="15" r="5.5" fill="#f9e2af"/>
+<circle cx="54" cy="15" r="5.5" fill="#a6e3a1"/>
+<text x="267.5" y="19" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd --backend claude</text>
+<rect x="422.5" y="5" width="100.5" height="20" rx="10" fill="#313244" stroke="#89b4fa" stroke-width="1"/>
+<text x="472.75" y="19" text-anchor="middle" fill="#89b4fa" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">Claude Code</text>
+<rect x="18.9" y="57" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="57" width="90.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="115.5" y="57" width="352.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="467.4" y="57" width="21.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="488.1" y="57" width="28.2" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="74" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="74" width="435.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="460.5" y="74" width="55.8" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="312" width="7.5" height="17" fill="rgb(30,30,46)"/>
+<rect x="25.8" y="312" width="131.7" height="17" fill="rgb(30,30,46)"/>
+<rect x="156.9" y="312" width="55.8" height="17" fill="rgb(30,30,46)"/>
+<rect x="212.1" y="312" width="297.3" height="17" fill="rgb(30,30,46)"/>
+<rect x="508.8" y="312" width="7.5" height="17" fill="rgb(30,30,46)"/>
+<g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">
+<text x="12.0" y="52.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
+<text x="74.1" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">───────────────────────────────────────</text>
+<text x="343.2" y="52.5" fill="rgb(166,173,200)" xml:space="preserve"> backend: claude · main* </text>
+<text x="515.7" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
+<text x="12.0" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="69.5" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · 1m ago</text>
+<text x="467.4" y="69.5" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[1]</text>
+<text x="515.7" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="86.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Fix the 401 token refresh race condition in src/auth/session.ts</text>
+<text x="515.7" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="120.5" fill="rgb(137,180,250)" xml:space="preserve">├─▼ </text>
+<text x="53.4" y="120.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[-] 4 steps · 1 read · 1 edit · 1 bash (12.0s)</text>
+<text x="515.7" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="137.5" fill="rgb(205,214,244)" xml:space="preserve">Thinking: Multiple concurrent 401 responses may trigger paral… </text>
+<text x="515.7" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="154.5" fill="rgb(205,214,244)" xml:space="preserve">Read src/auth/session.ts                                       </text>
+<text x="515.7" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="171.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="94.8" y="171.5" fill="rgb(249,226,175)" xml:space="preserve">Edit src/auth/session.ts (+3 -1)</text>
+<text x="446.7" y="171.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="515.7" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
+<text x="81.0" y="188.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="94.8" y="188.5" fill="rgb(166,227,161)" xml:space="preserve">Bash: npm test -- session.test.ts</text>
+<text x="336.3" y="188.5" fill="rgb(166,227,161)" xml:space="preserve">✓ exit 0</text>
+<text x="446.7" y="188.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="515.7" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">└─▶ </text>
+<text x="53.4" y="222.5" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve">@claude · 0m ago</text>
+<text x="515.7" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="239.5" fill="rgb(205,214,244)" xml:space="preserve">     Fixed the race condition by adding an in-flight `refreshPromise`   </text>
+<text x="515.7" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="256.5" fill="rgb(205,214,244)" xml:space="preserve">     lock in `refreshAccessToken()`. Concurrent 401 responses now       </text>
+<text x="515.7" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="273.5" fill="rgb(205,214,244)" xml:space="preserve">     await the same refresh request, and all 14 auth tests pass.        </text>
+<text x="515.7" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="307.5" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────┤</text>
+<text x="12.0" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">└</text>
+<text x="25.8" y="324.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Thread 1/1</text>
+<text x="212.1" y="324.5" fill="rgb(166,173,200)" xml:space="preserve">[j/k] move [Enter] fold [/] search [q] quit</text>
+<text x="515.7" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
+</g>
+</g>
+<g transform="translate(563,12)">
+<rect x="0" y="0" width="535" height="339" rx="12" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+<path d="M12,0 H523 Q535,0 535,12 V30 H0 V12 Q0,0 12,0 Z" fill="#181825"/>
+<line x1="0" y1="30" x2="535" y2="30" stroke="#313244" stroke-width="1"/>
+<circle cx="18" cy="15" r="5.5" fill="#f38ba8"/>
+<circle cx="36" cy="15" r="5.5" fill="#f9e2af"/>
+<circle cx="54" cy="15" r="5.5" fill="#a6e3a1"/>
+<text x="267.5" y="19" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd --backend pi</text>
+<rect x="445" y="5" width="78" height="20" rx="10" fill="#313244" stroke="#a6e3a1" stroke-width="1"/>
+<text x="484" y="19" text-anchor="middle" fill="#a6e3a1" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">Pi Agent</text>
+<rect x="18.9" y="57" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="57" width="104.1" height="17" fill="rgb(49,50,68)"/>
+<rect x="129.3" y="57" width="338.7" height="17" fill="rgb(49,50,68)"/>
+<rect x="467.4" y="57" width="21.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="488.1" y="57" width="28.2" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="74" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="74" width="214.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="239.7" y="74" width="276.6" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="312" width="7.5" height="17" fill="rgb(30,30,46)"/>
+<rect x="25.8" y="312" width="255.9" height="17" fill="rgb(30,30,46)"/>
+<rect x="281.1" y="312" width="235.2" height="17" fill="rgb(30,30,46)"/>
+<g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">
+<text x="12.0" y="52.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
+<text x="74.1" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">──────────────────────────────────────</text>
+<text x="336.3" y="52.5" fill="rgb(166,173,200)" xml:space="preserve"> backend: pi · feat/fetch </text>
+<text x="515.7" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
+<text x="12.0" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="69.5" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · just now</text>
+<text x="467.4" y="69.5" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[1]</text>
+<text x="515.7" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="86.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Add error handling to fetchUser</text>
+<text x="515.7" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="120.5" fill="rgb(137,180,250)" xml:space="preserve">├─▼ </text>
+<text x="53.4" y="120.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[-] 2 steps · 1 read · 1 bash (2.1s)</text>
+<text x="515.7" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="137.5" fill="rgb(205,214,244)" xml:space="preserve">Read src/user.ts                                               </text>
+<text x="515.7" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
+<text x="81.0" y="154.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="94.8" y="154.5" fill="rgb(166,227,161)" xml:space="preserve">Bash: npm test</text>
+<text x="205.2" y="154.5" fill="rgb(166,227,161)" xml:space="preserve">✓ exit 0</text>
+<text x="446.7" y="154.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="515.7" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">└─▶ </text>
+<text x="53.4" y="188.5" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve">@pi · just now</text>
+<text x="515.7" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="205.5" fill="rgb(205,214,244)" xml:space="preserve">     Added try/catch error handling in `fetchUser`.                     </text>
+<text x="515.7" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="307.5" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────┤</text>
+<text x="12.0" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">└</text>
+<text x="25.8" y="324.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Thread 1/1 | 490 tok · $0.00</text>
+<text x="515.7" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
+</g>
+</g>
+<g transform="translate(12,367)">
+<rect x="0" y="0" width="535" height="339" rx="12" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+<path d="M12,0 H523 Q535,0 535,12 V30 H0 V12 Q0,0 12,0 Z" fill="#181825"/>
+<line x1="0" y1="30" x2="535" y2="30" stroke="#313244" stroke-width="1"/>
+<circle cx="18" cy="15" r="5.5" fill="#f38ba8"/>
+<circle cx="36" cy="15" r="5.5" fill="#f9e2af"/>
+<circle cx="54" cy="15" r="5.5" fill="#a6e3a1"/>
+<text x="267.5" y="19" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd --backend opencode</text>
+<rect x="445" y="5" width="78" height="20" rx="10" fill="#313244" stroke="#fab387" stroke-width="1"/>
+<text x="484" y="19" text-anchor="middle" fill="#fab387" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">OpenCode</text>
+<rect x="18.9" y="57" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="57" width="104.1" height="17" fill="rgb(49,50,68)"/>
+<rect x="129.3" y="57" width="338.7" height="17" fill="rgb(49,50,68)"/>
+<rect x="467.4" y="57" width="21.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="488.1" y="57" width="28.2" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="74" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="74" width="97.2" height="17" fill="rgb(49,50,68)"/>
+<rect x="122.4" y="74" width="393.9" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="312" width="7.5" height="17" fill="rgb(30,30,46)"/>
+<rect x="25.8" y="312" width="255.9" height="17" fill="rgb(30,30,46)"/>
+<rect x="281.1" y="312" width="235.2" height="17" fill="rgb(30,30,46)"/>
+<g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">
+<text x="12.0" y="52.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
+<text x="74.1" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">─────────────────────────────────</text>
+<text x="301.8" y="52.5" fill="rgb(166,173,200)" xml:space="preserve"> backend: opencode · fix/port* </text>
+<text x="515.7" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
+<text x="12.0" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="69.5" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · just now</text>
+<text x="467.4" y="69.5" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[1]</text>
+<text x="515.7" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="86.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">(empty prompt)</text>
+<text x="515.7" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="120.5" fill="rgb(137,180,250)" xml:space="preserve">├─▼ </text>
+<text x="53.4" y="120.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[-] 3 steps · 1 read · 1 bash · 1 error</text>
+<text x="515.7" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="137.5" fill="rgb(205,214,244)" xml:space="preserve">Thinking: Inspecting src/server.ts before changing port handl… </text>
+<text x="515.7" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="154.5" fill="rgb(205,214,244)" xml:space="preserve">Read src/server.ts                                             </text>
+<text x="515.7" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
+<text x="81.0" y="171.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="94.8" y="171.5" fill="rgb(243,139,168)" xml:space="preserve">Bash: npm test</text>
+<text x="205.2" y="171.5" fill="rgb(243,139,168)" xml:space="preserve">✗ exit 1</text>
+<text x="446.7" y="171.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="515.7" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">└─▶ </text>
+<text x="53.4" y="205.5" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve">@opencode · just now</text>
+<text x="515.7" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="222.5" fill="rgb(205,214,244)" xml:space="preserve">     Port test failed because port 3000 is hardcoded; ready to patch.   </text>
+<text x="515.7" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="307.5" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────┤</text>
+<text x="12.0" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">└</text>
+<text x="25.8" y="324.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Thread 1/1 | 375 tok · $0.00</text>
+<text x="515.7" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
+</g>
+</g>
+<g transform="translate(563,367)">
+<rect x="0" y="0" width="535" height="339" rx="12" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+<path d="M12,0 H523 Q535,0 535,12 V30 H0 V12 Q0,0 12,0 Z" fill="#181825"/>
+<line x1="0" y1="30" x2="535" y2="30" stroke="#313244" stroke-width="1"/>
+<circle cx="18" cy="15" r="5.5" fill="#f38ba8"/>
+<circle cx="36" cy="15" r="5.5" fill="#f9e2af"/>
+<circle cx="54" cy="15" r="5.5" fill="#a6e3a1"/>
+<text x="267.5" y="19" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd --backend agy</text>
+<rect x="377.5" y="5" width="145.5" height="20" rx="10" fill="#313244" stroke="#cba6f7" stroke-width="1"/>
+<text x="450.25" y="19" text-anchor="middle" fill="#cba6f7" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">Antigravity (agy)</text>
+<rect x="18.9" y="57" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="57" width="90.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="115.5" y="57" width="352.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="467.4" y="57" width="21.3" height="17" fill="rgb(49,50,68)"/>
+<rect x="488.1" y="57" width="28.2" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="74" width="7.5" height="17" fill="rgb(49,50,68)"/>
+<rect x="25.8" y="74" width="456.0" height="17" fill="rgb(49,50,68)"/>
+<rect x="481.2" y="74" width="35.1" height="17" fill="rgb(49,50,68)"/>
+<rect x="18.9" y="312" width="7.5" height="17" fill="rgb(30,30,46)"/>
+<rect x="25.8" y="312" width="207.6" height="17" fill="rgb(30,30,46)"/>
+<rect x="232.8" y="312" width="283.5" height="17" fill="rgb(30,30,46)"/>
+<g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">
+<text x="12.0" y="52.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
+<text x="74.1" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">──────────────────────────────────────</text>
+<text x="336.3" y="52.5" fill="rgb(166,173,200)" xml:space="preserve"> backend: agy · fix/retry </text>
+<text x="515.7" y="52.5" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
+<text x="12.0" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="69.5" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · 1m ago</text>
+<text x="467.4" y="69.5" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[1]</text>
+<text x="515.7" y="69.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="86.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Fix the retry backoff jitter bug in src/net/retry.ts and run tests</text>
+<text x="515.7" y="86.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="103.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="120.5" fill="rgb(137,180,250)" xml:space="preserve">├─▼ </text>
+<text x="53.4" y="120.5" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[-] 4 steps · 1 read · 1 edit · 1 bash (8.0s)</text>
+<text x="515.7" y="120.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="137.5" fill="rgb(205,214,244)" xml:space="preserve">Thinking: I should inspect src/net/retry.ts first to check ho… </text>
+<text x="515.7" y="137.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="154.5" fill="rgb(205,214,244)" xml:space="preserve">Read src/net/retry.ts                                          </text>
+<text x="515.7" y="154.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="81.0" y="171.5" fill="rgb(205,214,244)" xml:space="preserve">Edit src/net/retry.ts (+2 -1)                                  </text>
+<text x="515.7" y="171.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
+<text x="81.0" y="188.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="94.8" y="188.5" fill="rgb(166,227,161)" xml:space="preserve">Bash: npm test -- retry.test.ts</text>
+<text x="322.5" y="188.5" fill="rgb(166,227,161)" xml:space="preserve">✓ exit 0</text>
+<text x="446.7" y="188.5" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="515.7" y="188.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="205.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="25.8" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">└─▶ </text>
+<text x="53.4" y="222.5" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve">@agy · 0m ago</text>
+<text x="515.7" y="222.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="239.5" fill="rgb(205,214,244)" xml:space="preserve">     Added bounded jitter (`0.5x..1.0x`) in `computeBackoff()` inside   </text>
+<text x="515.7" y="239.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="18.9" y="256.5" fill="rgb(205,214,244)" xml:space="preserve">     `src/net/retry.ts` and verified all 9 retry tests pass.            </text>
+<text x="515.7" y="256.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="273.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="515.7" y="290.5" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="12.0" y="307.5" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────┤</text>
+<text x="12.0" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">└</text>
+<text x="25.8" y="324.5" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Thread 1/1 | 1.3k tok</text>
+<text x="515.7" y="324.5" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
+</g>
+</g>
+</svg>

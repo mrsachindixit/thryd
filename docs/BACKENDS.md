@@ -8,7 +8,11 @@
 
 ---
 
-## 1. How `thryd` Connects to All Three Ecosystems
+## 1. How `thryd` Connects to All Four Ecosystems
+
+<p align="center">
+  <img src="./assets/backends-showcase.svg" alt="thryd running on Claude Code, Pi Coding Agent, OpenCode, and Antigravity CLI" width="100%" />
+</p>
 
 All backend adapters translate each tool's native wire protocol into one shared `AgentEvent` stream in `@thryd/core`. Both native extensions (`pi-thryd` and `opencode-thryd`) reuse the exact same `@thryd/core` turn grouper, watchlist engine, search index, quickfix builder, and Markdown/HTML exporters.
 

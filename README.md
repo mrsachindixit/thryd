@@ -26,39 +26,32 @@ AI coding CLIs dump prompts, internal reasoning, file reads, edit diffs, and she
 - **The agent's final response** sits cleanly right below (`@claude` / `@pi` / `@opencode` / `@agy`).
 - **`thryd` is a front-end, not a replacement** — it drives your own installed `claude`, `pi`, `opencode`, or `agy` CLI so your tools, MCP servers, `CLAUDE.md` / `GEMINI.md`, auth, and sessions stay intact.
 
-```text
-┌─ thryd ─────────────────────────────────────── backend: claude · main* ─┐
-│                                                                         │
-│  @you · 2m ago                                                          │
-│  Fix the 401 token refresh race condition in src/auth/session.ts        │
-│  │                                                                      │
-│  ├─▶ [+] 4 steps · 1 read · 1 edit · 1 bash (12.0s)      [Enter: open]  │
-│  │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0      [PINNED]    │
-│  │                                                                      │
-│  └─▶ @claude · 1m ago                                                   │
-│      Fixed the race condition by adding an in-flight `refreshPromise`   │
-│      lock in `refreshAccessToken()`. All 14 auth tests pass.            │
-│                                                                         │
-│ ─────────────────────────────────────────────────────────────────────── │
-│                                                                         │
-│  @you · just now                                                        │
-│  Add a unit test for two simultaneous expired requests                  │
-│  │                                                                      │
-│  ├─▼ [-] 4 steps · 1 read · 1 edit · 1 bash                             │
-│  │   ├── Thinking: Need to mock fetch and trigger parallel calls...     │
-│  │   ├── Read src/auth/session.test.ts (lines 1-95)                     │
-│  │   ├── Edit src/auth/session.test.ts (+28 -2)                         │
-│  │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0 (1.8s) [PINNED]  │
-│  │                                                                      │
-│  └─▶ @claude · just now                                                 │
-│      Added `"deduplicates concurrent refresh calls"` and verified pass. │
-│                                                                         │
-├─────────────────────────────────────────────────────────────────────────┤
-│ NORMAL │ Thread 2/2 │ 12.4k tok · $0.08 │ [j/k] move [Enter] fold [i]   │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+<p align="center">
+  <img src="./docs/assets/hero-thread.svg" alt="thryd forum-threaded terminal UI showing collapsed and expanded turns with watchlist pins in Catppuccin Mocha TrueColor" width="100%" />
+</p>
 
-> **Record the animated demo GIF locally:** run `vhs demo.tape` (see [demo.tape](./demo.tape)).
+### Works Across All 4 Coding CLIs (One Shared Core, Same Colorful TUI)
+
+<p align="center">
+  <img src="./docs/assets/backends-showcase.svg" alt="thryd running on Claude Code, Pi Coding Agent, OpenCode, and Antigravity CLI (agy)" width="100%" />
+</p>
+
+### Deep Regex Search & Inline Permission Approvals
+
+<table>
+<tr>
+<td width="50%" align="center">
+  <img src="./docs/assets/search-hit.svg" alt="Deep regex search auto-expanding collapsed tool output" width="100%" />
+  <br /><sub><b>Deep <code>/</code> Regex Search</b> — searches prompts, replies, thinking &amp; collapsed diffs, auto-expanding hits</sub>
+</td>
+<td width="50%" align="center">
+  <img src="./docs/assets/approval-card.svg" alt="Inline permission approval card inside sub-thread" width="100%" />
+  <br /><sub><b>Inline Approval Cards</b> — <code>[y]</code> allow once · <code>[a]</code> allow session · <code>[n]</code> deny · <code>[d]</code> inspect</sub>
+</td>
+</tr>
+</table>
+
+> All screenshots above are rendered directly from `thryd`'s real 24-bit TrueColor `ScreenBuffer` via `pnpm run screenshots`. To record an animated GIF locally, run `vhs demo.tape` (see [demo.tape](./demo.tape)).
 
 ---
 

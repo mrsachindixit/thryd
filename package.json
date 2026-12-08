@@ -27,6 +27,7 @@
     "format": "biome format --write packages scripts",
     "check:hygiene": "node scripts/check-hygiene.mjs",
     "setup:git": "node scripts/setup-git.mjs",
+    "screenshots": "pnpm run build && node scripts/render-screenshots.mjs",
     "demo": "node packages/cli/dist/cli.js --view fixtures/sample-session.jsonl"
   },
   "devDependencies": {

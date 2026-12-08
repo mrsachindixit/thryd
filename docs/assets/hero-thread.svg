@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="821" height="614" viewBox="0 0 821 614" role="img">
+<g transform="translate(12,12)">
+<g transform="translate(0,0)">
+<rect x="0" y="0" width="797" height="590" rx="12" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+<path d="M12,0 H785 Q797,0 797,12 V34 H0 V12 Q0,0 12,0 Z" fill="#181825"/>
+<line x1="0" y1="34" x2="797" y2="34" stroke="#313244" stroke-width="1"/>
+<circle cx="18" cy="17" r="5.5" fill="#f38ba8"/>
+<circle cx="36" cy="17" r="5.5" fill="#f9e2af"/>
+<circle cx="54" cy="17" r="5.5" fill="#a6e3a1"/>
+<text x="398.5" y="21" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd — forum-threaded view (collapsed + expanded + ★ pins)</text>
+<rect x="719" y="7" width="66" height="20" rx="10" fill="#313244" stroke="#89b4fa" stroke-width="1"/>
+<text x="752" y="21" text-anchor="middle" fill="#89b4fa" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">claude</text>
+<rect x="23.8" y="369" width="8.4" height="19" fill="rgb(49,50,68)"/>
+<rect x="31.6" y="369" width="31.8" height="19" fill="rgb(49,50,68)"/>
+<rect x="62.8" y="369" width="281.4" height="19" fill="rgb(49,50,68)"/>
+<rect x="343.6" y="369" width="429.6" height="19" fill="rgb(49,50,68)"/>
+<rect x="23.8" y="559" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="31.6" y="559" width="234.6" height="19" fill="rgb(30,30,46)"/>
+<rect x="265.6" y="559" width="164.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="429.4" y="559" width="336.0" height="19" fill="rgb(30,30,46)"/>
+<rect x="764.8" y="559" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+<text x="16.0" y="60" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
+<text x="86.2" y="60" fill="rgb(88,91,112)" xml:space="preserve">───────────────────────────────────────────────────────────────</text>
+<text x="577.6" y="60" fill="rgb(166,173,200)" xml:space="preserve"> backend: claude · main* </text>
+<text x="772.6" y="60" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
+<text x="16.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="79" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · 2m ago</text>
+<text x="718.0" y="79" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[1]</text>
+<text x="772.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="98" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Inspect src/auth/session.ts and fix the concurrent 401 refresh bug</text>
+<text x="772.6" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="136" fill="rgb(88,91,112)" xml:space="preserve">├─▶ </text>
+<text x="62.8" y="136" fill="rgb(166,173,200)" font-weight="700" xml:space="preserve">[+] 5 steps · 1 read · 1 edit · 1 bash · 1 subagent · 1 error (18.0s)</text>
+<text x="663.4" y="136" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[Enter: open]</text>
+<text x="772.6" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="155" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="155" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="94.0" y="155" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="109.6" y="155" fill="rgb(249,226,175)" xml:space="preserve">Edit src/auth/session.ts (+3 -1)</text>
+<text x="702.4" y="155" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">[PINNED]</text>
+<text x="772.6" y="155" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="174" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="174" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
+<text x="94.0" y="174" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="109.6" y="174" fill="rgb(166,227,161)" xml:space="preserve">Bash: npm test -- session.test.ts</text>
+<text x="382.6" y="174" fill="rgb(243,139,168)" xml:space="preserve">✗ exit 1</text>
+<text x="702.4" y="174" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">[PINNED]</text>
+<text x="772.6" y="174" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="212" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="212" fill="rgb(88,91,112)" xml:space="preserve">└─▶ </text>
+<text x="62.8" y="212" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve">@claude · 2m ago</text>
+<text x="772.6" y="212" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="231" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="23.8" y="231" fill="rgb(205,214,244)" xml:space="preserve">     I fixed the in-flight lock, though one test failed because `refreshPromise` needs a        </text>
+<text x="772.6" y="231" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="250" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="23.8" y="250" fill="rgb(205,214,244)" xml:space="preserve">     `finally` block to reset on error.                                                         </text>
+<text x="772.6" y="250" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="269" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="269" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="288" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="288" fill="rgb(88,91,112)" opacity="0.72" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="772.6" y="288" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="307" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="307" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="326" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="326" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · 1m ago</text>
+<text x="718.0" y="326" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[2]</text>
+<text x="772.6" y="326" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="345" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="345" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Add the finally block and re-run tests</text>
+<text x="772.6" y="345" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="383" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="383" fill="rgb(137,180,250)" xml:space="preserve">├─▼ </text>
+<text x="62.8" y="383" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[-] 2 steps · 1 edit · 1 bash (9.0s)</text>
+<text x="772.6" y="383" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="402" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="402" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
+<text x="94.0" y="402" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="109.6" y="402" fill="rgb(249,226,175)" xml:space="preserve">Edit src/auth/session.ts (+3 -1)</text>
+<text x="694.6" y="402" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="772.6" y="402" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="421" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="421" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
+<text x="94.0" y="421" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
+<text x="109.6" y="421" fill="rgb(166,227,161)" xml:space="preserve">Bash: npm test -- session.test.ts</text>
+<text x="382.6" y="421" fill="rgb(166,227,161)" xml:space="preserve">✓ exit 0</text>
+<text x="694.6" y="421" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
+<text x="772.6" y="421" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="440" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="440" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="440" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="459" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="459" fill="rgb(88,91,112)" xml:space="preserve">└─▶ </text>
+<text x="62.8" y="459" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve">@claude · 1m ago</text>
+<text x="772.6" y="459" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="478" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="23.8" y="478" fill="rgb(205,214,244)" xml:space="preserve">     Added the `finally` cleanup so rejected refreshes clear `refreshPromise`. All 15 tests     </text>
+<text x="772.6" y="478" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="497" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="23.8" y="497" fill="rgb(205,214,244)" xml:space="preserve">     now pass.                                                                                  </text>
+<text x="772.6" y="497" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="516" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="772.6" y="516" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="535" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="535" fill="rgb(88,91,112)" opacity="0.72" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="772.6" y="535" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="554" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────────────────────────────┤</text>
+<text x="16.0" y="573" fill="rgb(88,91,112)" xml:space="preserve">└</text>
+<text x="31.6" y="573" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Thread 2/3 | 4.9k tok</text>
+<text x="429.4" y="573" fill="rgb(166,173,200)" xml:space="preserve">[j/k] move [Enter] fold [/] search [q] quit</text>
+<text x="772.6" y="573" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
+</g>
+</g>
+</g>
+</svg>

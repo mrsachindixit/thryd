@@ -78,6 +78,11 @@ export class ScreenBuffer {
     return col - x;
   }
 
+  getCell(x: number, y: number): ScreenCell | undefined {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) return undefined;
+    return this.cells[y * this.width + x];
+  }
+
   getRowText(y: number): string {
     if (y < 0 || y >= this.height) return "";
     const start = y * this.width;
