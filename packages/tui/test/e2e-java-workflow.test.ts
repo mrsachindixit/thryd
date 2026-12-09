@@ -67,16 +67,30 @@ bell = true
       expect(plain).toContain("INSERT");
       expect(plain).toContain("▸");
       expect(plain).toContain("█");
-      expect(plain).toContain("Type a prompt and press Enter");
+      expect(plain).toContain("Type a prompt, or / for commands");
+      expect(plain).toContain("[Ctrl+D] quit");
 
-      // Verify the prompt row uses an elevated background distinct from canvas rows
+      // Verify the prompt row uses its own distinct teal-indigo inputBg (different from canvas AND selectedBg!)
       const promptY = 20 - 2;
       const pillCell = buf.getCell(3, promptY);
       const barCell = buf.getCell(20, promptY);
       const canvasCell = buf.getCell(20, 3);
-      expect(pillCell?.styleKey).toContain("\x1b[7m"); // inverted accent INSERT pill
-      expect(barCell?.styleKey).toContain("\x1b[48;2;49;50;68m"); // elevated Surface0 bar
+      expect(pillCell?.styleKey).toContain("\x1b[7m"); // inverted emerald INSERT pill
+      expect(barCell?.styleKey).toContain("\x1b[48;2;20;42;56m"); // distinct deep teal inputBg
       expect(barCell?.styleKey).not.toBe(canvasCell?.styleKey);
+
+      // Verify Esc docks the prompt bar cleanly in NORMAL mode with visible quit hint
+      typeKeys(app, "\x1b");
+      const normalText = app.renderToBuffer(96, 20).toPlainText();
+      expect(normalText).toContain("Press i or click here to type a prompt");
+      expect(normalText).toContain("[:q] quit");
+
+      // Verify cursor movement (←/→/Home/End/Ctrl+W) & safe Ctrl+C clearing inside INSERT mode
+      typeKeys(app, "ihello wrold");
+      typeKeys(app, "\x1b[D\x1b[D\x1b[D\x7f\x1b[Cor"); // fix typo via arrows -> "hello world"
+      typeKeys(app, "\x03"); // 1st Ctrl+C clears unsent text instead of quitting!
+      expect(app.getMode()).toBe("INSERT");
+      expect(app.renderToBuffer(96, 20).toPlainText()).toContain("Cleared input");
     } finally {
       process.env.COLORTERM = prevColorTerm;
       process.env.NO_COLOR = prevNoColor;
@@ -296,7 +310,7 @@ bell = true
     }
   });
 
-  it("handles /slash commands intelligently in INSERT mode (local UI, host-auth guard, and agent passthrough)", () => {
+  it("shows live /command autocomplete popup and keeps /thryd-* separate from native CLI /commands", () => {
     const sentPrompts: string[] = [];
     const app = new ThrydApp({
       config: structuredClone(DEFAULT_CONFIG),
@@ -310,27 +324,45 @@ bell = true
       nowMs: Date.parse("2026-12-09T09:10:00Z"),
     });
 
-    // 1. /help opens local help overlay without spending tokens
-    typeKeys(app, "/help\r");
+    // Simulate Claude system/init reporting custom slash commands
+    app.pushEvent({
+      type: "SessionStarted",
+      sessionID: "claude-live",
+      backend: "claude",
+      model: "claude-sonnet",
+      cwd: "/repo",
+      slashCommands: ["/compact", "/review", "/deploy-check"],
+    });
+
+    // 1. Typing `/` in INSERT mode pops up live autocomplete menu listing Claude & /thryd-* commands
+    typeKeys(app, "/");
+    const menuView = app.renderToBuffer(96, 24).toPlainText();
+    expect(menuView).toContain("Slash commands");
+    expect(menuView).toContain("/compact");
+    expect(menuView).toContain("/deploy-check");
+
+    // 2. Typing `/thryd-help` runs local thryd help overlay without spending tokens
+    typeKeys(app, "thryd-help\r");
     expect(sentPrompts).toHaveLength(0);
-    expect(app.renderToBuffer(90, 24).toPlainText()).toContain("thryd Keybindings");
+    expect(app.renderToBuffer(96, 24).toPlainText()).toContain("thryd Keybindings");
     typeKeys(app, "\x1b");
 
-    // 2. /theme nord switches theme locally without calling backend
-    typeKeys(app, "i/theme nord\r");
+    // 3. `/thryd-theme nord` switches theme locally without calling backend
+    typeKeys(app, "i/thryd-theme nord\r");
     expect(sentPrompts).toHaveLength(0);
-    expect(app.renderToBuffer(90, 24).toPlainText()).toContain("Theme: nord");
+    expect(app.renderToBuffer(96, 24).toPlainText()).toContain("Theme: nord");
 
-    // 3. /login warns user clearly to run host CLI directly once (never sent to LLM)
+    // 4. `/login` warns user clearly to run host CLI directly once (never sent to LLM)
     typeKeys(app, "i/login\r");
     expect(sentPrompts).toHaveLength(0);
     expect(app.renderToBuffer(96, 24).toPlainText()).toContain(
       "Run 'claude' directly once for /login",
     );
 
-    // 4. Custom slash commands & agent skills (/compact, /review-java) pass straight through!
+    // 5. Native CLI commands (`/help`, `/compact`, `/deploy-check`) pass straight through!
+    typeKeys(app, "i/help\r");
     typeKeys(app, "i/compact\r");
-    typeKeys(app, "i/review-java HelloWorld.java\r");
-    expect(sentPrompts).toEqual(["/compact", "/review-java HelloWorld.java"]);
+    typeKeys(app, "i/deploy-check\r");
+    expect(sentPrompts).toEqual(["/help", "/compact", "/deploy-check"]);
   });
 });

@@ -37,10 +37,15 @@ export class PiBridge extends EventEmitter {
       args.push(...this.options.extraArgs);
     }
 
-    this.proc = spawn(bin, args, {
+    // On Windows, invoke via cmd.exe with shell:false to run .cmd shims without Node DEP0190 warnings
+    const isWin = process.platform === "win32";
+    const spawnBin = isWin ? (process.env.ComSpec ?? "cmd.exe") : bin;
+    const spawnArgs = isWin ? ["/d", "/c", bin, ...args] : args;
+
+    this.proc = spawn(spawnBin, spawnArgs, {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      shell: process.platform === "win32",
+      shell: false,
       windowsHide: true,
     });
 

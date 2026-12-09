@@ -177,10 +177,10 @@ npm install -g thryd        # global install (or run directly via `npx thryd`)
 
 ### What about `/slash` commands?
 
-Inside `thryd`, `/` in `NORMAL` mode starts deep regex search; in `INSERT` mode (`▸`), `/commands` are routed cleanly:
+Inside `thryd`, `/` in `NORMAL` mode starts deep regex search; in `INSERT` mode (`▸`), typing **`/` pops up a live autocomplete menu** (`↑`/`↓`, `Tab`, `Enter`) combining your CLI's commands, local `.claude/commands/*` / `.agents/skills/*`, and `/thryd-*`:
 
-- **Agent commands & custom skills** (`/compact`, `/review`, `.claude/commands/*`, `agy` skills, Pi templates) pass **straight through** to your coding CLI.
-- **UI & session commands** (`/help`, `/theme`, `/sessions`, `/resume`, `/export`, `/filter`, `/marks`, `/files`, `/gc`, `/quit`) run locally inside `thryd` (same as `:help`, `:theme`, `:w`, `:q`) without spending tokens.
+- **Native CLI commands & custom skills** (`/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `agy` skills, Pi templates) pass **straight through** to your coding CLI without collision.
+- **`thryd` UI & session controls** use the **`/thryd-*`** prefix (`/thryd-help`, `/thryd-theme`, `/thryd-sessions`, `/thryd-export`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit`) — or `:` Vim commands (`:help`, `:theme`, `:w`, `:q`) — and run locally without spending tokens.
 - **Host interactive setup popups** (`/login`, `/config`, `/mcp`, `/permissions`) require your CLI's own TTY — run `claude`, `pi`, `opencode`, or `agy` directly once for login/setup, and `thryd` inherits it automatically. *(With native `pi-thryd` or `opencode-thryd`, you stay in the host TUI so all host `/commands` work natively.)*
 
 ### Where Capabilities Differ (Standalone vs. Native Extensions)

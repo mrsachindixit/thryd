@@ -70,14 +70,17 @@ export class OpenCodeBridge extends EventEmitter {
     if (this.options.extraArgs) {
       args.push(...this.options.extraArgs);
     }
-    // On Windows with shell: true, quote multi-word prompts so cmd.exe doesn't split on spaces
-    const promptArg = process.platform === "win32" ? `"${text.replace(/"/g, '\\"')}"` : text;
-    args.push(promptArg);
+    args.push(text);
 
-    this.proc = spawn(bin, args, {
+    // On Windows, invoke via cmd.exe with shell:false to run npm .cmd shims without Node DEP0190 warnings
+    const isWin = process.platform === "win32";
+    const spawnBin = isWin ? (process.env.ComSpec ?? "cmd.exe") : bin;
+    const spawnArgs = isWin ? ["/d", "/c", bin, ...args] : args;
+
+    this.proc = spawn(spawnBin, spawnArgs, {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      shell: process.platform === "win32",
+      shell: false,
       windowsHide: true,
     });
 

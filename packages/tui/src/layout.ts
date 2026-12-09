@@ -447,7 +447,12 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
           });
         }
       } else {
-        const label = `[-] ${summary}`;
+        const label =
+          turn.status === "running" && turn.steps.length === 0 && !turn.pendingPermission
+            ? `${spin} Waiting for ${opts.session.backend}... (Ctrl+C to interrupt)`
+            : turn.status === "running" && !turn.pendingPermission
+              ? `${spin} [-] ${summary}`
+              : `[-] ${summary}`;
         rows.push({
           segments: [
             { x: 2, text: `${glyphs.branchExpanded} `, style: { fg: theme.accent } },

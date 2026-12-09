@@ -13,6 +13,7 @@ export type AgentEvent =
       backend: BackendName;
       model: string;
       cwd: string;
+      slashCommands?: string[];
     }
   | {
       type: "UserPrompt";

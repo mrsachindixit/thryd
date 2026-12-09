@@ -41,6 +41,7 @@ import {
   renderRowToBuffer,
 } from "./layout.js";
 import { ScreenBuffer, wrapText } from "./screen.js";
+import { type SlashCommandItem, buildSlashCommandCatalog, filterSlashCommands } from "./slash.js";
 import { TerminalHost, copyToClipboard, sendNotification } from "./terminal.js";
 import {
   ASCII_GLYPHS,
@@ -170,6 +171,10 @@ export class ThrydApp {
   private countPrefix = "";
   private pendingKey = "";
   private inputBuffer = "";
+  private inputCursor = 0;
+  private liveSlashCommands: string[] = [];
+  private slashCatalog: SlashCommandItem[] = [];
+  private slashMenuSelected = 0;
   private historyIdx = -1;
   private commandBuffer = "";
   private searchBuffer = "";
@@ -243,6 +248,12 @@ export class ThrydApp {
     if (!this.readOnly && this.backend && this.getSession().turns.length === 0) {
       this.mode = "INSERT";
     }
+    this.refreshSlashCatalog();
+  }
+
+  private refreshSlashCatalog(): void {
+    const sess = this.getSession();
+    this.slashCatalog = buildSlashCommandCatalog(sess.backend, sess.cwd, this.liveSlashCommands);
   }
 
   getSession(): ThreadSession {
@@ -284,6 +295,13 @@ export class ThrydApp {
     const prevRunning = this.getSession().turns.find((t) => t.status === "running");
     this.grouper.push(event);
     const session = this.getSession();
+
+    if (event.type === "SessionStarted") {
+      if (event.slashCommands && event.slashCommands.length > 0) {
+        this.liveSlashCommands = event.slashCommands;
+      }
+      this.refreshSlashCatalog();
+    }
 
     if (event.type === "UserPrompt") {
       const turn = session.turns.find((t) => t.id === event.turnID);
@@ -479,7 +497,8 @@ export class ThrydApp {
     }
 
     const headerRows = 1;
-    const footerRows = this.mode === "INSERT" ? 3 : 2;
+    const showDockedPrompt = !this.readOnly && Boolean(this.backend);
+    const footerRows = this.mode === "INSERT" || showDockedPrompt ? 3 : 2;
     const bodyHeight = Math.max(3, height - headerRows - footerRows);
 
     // Keep focused item in viewport when followMode is off, or scroll to bottom when followMode is on
@@ -547,25 +566,33 @@ export class ThrydApp {
       this.renderMarks(buf, headerRows, bodyHeight, width);
     }
 
+    // Live slash-command autocomplete popup in INSERT mode
+    if (this.mode === "INSERT" && !this.drawer && !this.picker && !this.helpOpen) {
+      const slashMatches = filterSlashCommands(this.slashCatalog, this.inputBuffer);
+      if (slashMatches.length > 0) {
+        this.renderSlashMenu(buf, headerRows, bodyHeight, width, slashMatches);
+      }
+    }
+
     // 3. Footer / status bar / prompt bar
     const sepY = height - footerRows;
     buf.writeText(
       0,
       sepY,
       `${this.glyphs.teeLeft}${this.glyphs.horiz.repeat(Math.max(0, width - 2))}${this.glyphs.teeRight}`,
-      { fg: this.theme.border },
+      { fg: this.mode === "INSERT" ? this.theme.inputAccent : this.theme.border },
     );
 
     if (this.mode === "INSERT") {
       const promptY = height - 2;
-      buf.fillRow(promptY, " ", { bg: this.theme.selectedBg });
-      buf.setCell(0, promptY, this.glyphs.vert, { fg: this.theme.accent, bold: true });
+      buf.fillRow(promptY, " ", { bg: this.theme.inputBg });
+      buf.setCell(0, promptY, this.glyphs.vert, { fg: this.theme.inputAccent, bold: true });
       const pill = " INSERT ";
-      buf.writeText(2, promptY, pill, { fg: this.theme.accent, inverse: true, bold: true });
+      buf.writeText(2, promptY, pill, { fg: this.theme.inputAccent, inverse: true, bold: true });
       const prefixX = 2 + pill.length + 1;
       buf.writeText(prefixX, promptY, "▸ ", {
-        fg: this.theme.accent,
-        bg: this.theme.selectedBg,
+        fg: this.theme.inputAccent,
+        bg: this.theme.inputBg,
         bold: true,
       });
       const textX = prefixX + 2;
@@ -574,23 +601,70 @@ export class ThrydApp {
         buf.writeText(
           textX,
           promptY,
-          "█ Type a prompt and press Enter  (Esc: NORMAL · /help)",
-          { fg: this.theme.muted, bg: this.theme.selectedBg },
+          "█ Type a prompt, or / for commands  (Esc: NORMAL · Ctrl+D: quit)",
+          { fg: this.theme.muted, bg: this.theme.inputBg },
           avail,
         );
       } else {
-        const lines = this.inputBuffer.split("\n");
-        const lastLine = lines[lines.length - 1] ?? "";
-        const lineTag = lines.length > 1 ? `[L${lines.length}] ` : "";
+        const clamped = Math.max(0, Math.min(this.inputCursor, this.inputBuffer.length));
+        const before = this.inputBuffer.slice(0, clamped);
+        const after = this.inputBuffer.slice(clamped);
+        const beforeLines = before.split("\n");
+        const curLineBefore = beforeLines[beforeLines.length - 1] ?? "";
+        const afterLine = after.split("\n")[0] ?? "";
+        const lineCount = this.inputBuffer.split("\n").length;
+        const lineTag = lineCount > 1 ? `[L${beforeLines.length}/${lineCount}] ` : "";
+        const cursorChar = afterLine.length > 0 ? afterLine[0]! : " ";
+        const restAfter = afterLine.length > 0 ? afterLine.slice(1) : "";
+        const headText = `${lineTag}${curLineBefore}`;
+        const visibleHead =
+          headText.length > avail - 2 ? headText.slice(headText.length - (avail - 2)) : headText;
         buf.writeText(
           textX,
           promptY,
-          `${lineTag}${lastLine}█`,
-          { fg: this.theme.fg, bg: this.theme.selectedBg, bold: true },
+          visibleHead,
+          { fg: this.theme.inputFg, bg: this.theme.inputBg, bold: true },
           avail,
         );
+        const cursorX = textX + visibleHead.length;
+        if (cursorX < width - 2) {
+          buf.writeText(cursorX, promptY, cursorChar === " " ? "█" : cursorChar, {
+            fg: cursorChar === " " ? this.theme.inputAccent : this.theme.inputBg,
+            bg: cursorChar === " " ? this.theme.inputBg : this.theme.inputAccent,
+            bold: true,
+          });
+        }
+        if (restAfter && cursorX + 1 < width - 2) {
+          buf.writeText(
+            cursorX + 1,
+            promptY,
+            restAfter,
+            { fg: this.theme.inputFg, bg: this.theme.inputBg, bold: true },
+            width - 2 - (cursorX + 1),
+          );
+        }
       }
-      buf.setCell(width - 1, promptY, this.glyphs.vert, { fg: this.theme.accent, bold: true });
+      buf.setCell(width - 1, promptY, this.glyphs.vert, {
+        fg: this.theme.inputAccent,
+        bold: true,
+      });
+    } else if (showDockedPrompt) {
+      const promptY = height - 2;
+      buf.fillRow(promptY, " ", { bg: this.theme.statusBg });
+      buf.setCell(0, promptY, this.glyphs.vert, { fg: this.theme.border });
+      buf.writeText(2, promptY, " NORMAL ", {
+        fg: this.theme.muted,
+        bg: this.theme.badgeBg,
+        bold: true,
+      });
+      buf.writeText(
+        11,
+        promptY,
+        "▸ Press i or click here to type a prompt (or / for commands)",
+        { fg: this.theme.muted, bg: this.theme.statusBg },
+        width - 13,
+      );
+      buf.setCell(width - 1, promptY, this.glyphs.vert, { fg: this.theme.border });
     }
 
     const statusY = height - 1;
@@ -634,10 +708,68 @@ export class ThrydApp {
   }
 
   private buildRightStatus(): string {
-    if (this.mode === "INSERT") return "[Enter] send [Shift+Enter] newline [Esc] normal";
+    if (this.mode === "INSERT") return "[Enter] send [Esc] normal [Ctrl+C] clear [Ctrl+D] quit";
     if (this.mode === "APPROVAL") return "[y] allow [a] session [n] deny [d] inspect";
     if (this.readOnly) return "[j/k] move [→/←/Enter] fold [/] search [q] quit";
-    return "[j/k] move [→/←/Enter] fold [i] reply [F1] help";
+    return "[j/k] move [→/←] fold [i] prompt [F1] help [:q] quit";
+  }
+
+  private renderSlashMenu(
+    buf: ScreenBuffer,
+    startY: number,
+    bodyH: number,
+    width: number,
+    matches: readonly SlashCommandItem[],
+  ): void {
+    const maxVisible = Math.min(8, Math.max(2, bodyH - 3), matches.length);
+    const boxH = maxVisible + 2;
+    const boxW = Math.min(width - 4, 82);
+    const x0 = 2;
+    const y0 = Math.max(startY, startY + bodyH - boxH);
+
+    this.slashMenuSelected = Math.max(0, Math.min(this.slashMenuSelected, matches.length - 1));
+    const scrollStart = Math.max(0, this.slashMenuSelected - maxVisible + 1);
+
+    for (let i = 0; i < boxH; i++) {
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+    }
+    buf.writeText(
+      x0 + 2,
+      y0,
+      `Slash commands (${matches.length}) — [↑/↓] pick · [Tab] fill · [Enter] run`,
+      { fg: this.theme.inputAccent, bg: this.theme.statusBg, bold: true },
+      boxW - 4,
+    );
+
+    for (let i = 0; i < maxVisible; i++) {
+      const idx = scrollStart + i;
+      const item = matches[idx];
+      if (!item) break;
+      const isSel = idx === this.slashMenuSelected;
+      const rowBg = isSel ? this.theme.selectedBg : this.theme.statusBg;
+      if (isSel) {
+        buf.writeText(x0, y0 + 1 + i, " ".repeat(boxW), { bg: rowBg });
+      }
+      const nameStr = item.name.padEnd(18);
+      const tagStr = `[${item.source}]`.padEnd(10);
+      const descAvail = Math.max(8, boxW - 4 - nameStr.length - tagStr.length - 2);
+      buf.writeText(x0 + 2, y0 + 1 + i, nameStr, {
+        fg: item.thrydCommand ? this.theme.accent : this.theme.inputAccent,
+        bg: rowBg,
+        bold: isSel,
+      });
+      buf.writeText(x0 + 2 + nameStr.length, y0 + 1 + i, tagStr, {
+        fg: item.hostInteractiveOnly ? this.theme.warning : this.theme.muted,
+        bg: rowBg,
+      });
+      buf.writeText(
+        x0 + 2 + nameStr.length + tagStr.length,
+        y0 + 1 + i,
+        item.description,
+        { fg: isSel ? this.theme.fg : this.theme.muted, bg: rowBg },
+        descAvail,
+      );
+    }
   }
 
   private renderEmptyWelcome(
@@ -882,8 +1014,10 @@ export class ThrydApp {
       "Ctrl+G / :copen Quickfix drawer (files & failed commands)",
       "d / u          Net git diff / revert turn changes",
       "y / Y / |      Yank reply or Markdown / Pipe to shell cmd",
-      "i / a          Enter INSERT mode to type prompt",
+      "i / a          Enter INSERT mode (type / for slash-command menu)",
+      "Ctrl+D / :q    Quit thryd (or double Ctrl+C)",
       ":              Command mode (:w, :filter, :theme, :q, :gc)",
+      "Mouse select   Hold Shift+drag to select text, or press y to yank",
     ];
     const boxW = Math.min(width - 4, 68);
     const x0 = Math.max(2, Math.floor((width - boxW) / 2));
@@ -946,20 +1080,31 @@ export class ThrydApp {
       return;
     }
 
-    // Ctrl+C handling: interrupt running turn, or double Ctrl+C within 1s to quit
+    // Ctrl+C handling: clear unsent INSERT text first, or interrupt running turn, or double Ctrl+C to quit
     if (ev.ctrl && ev.key === "c") {
       const now = Date.now();
+      if (this.mode === "INSERT" && this.inputBuffer.length > 0) {
+        this.inputBuffer = "";
+        this.inputCursor = 0;
+        this.slashMenuSelected = 0;
+        this.lastCtrlCTime = now;
+        this.statusToast = "Cleared input (press Ctrl+C again to quit)";
+        return;
+      }
       const hasRunning = this.getSession().turns.some((t) => t.status === "running");
-      if (hasRunning && now - this.lastCtrlCTime > 1000) {
+      if (hasRunning && now - this.lastCtrlCTime > 1500) {
         this.lastCtrlCTime = now;
         this.backend?.interrupt();
         this.statusToast = "Interrupted turn (Ctrl+C again to quit)";
         return;
       }
-      if (now - this.lastCtrlCTime <= 1000 || !hasRunning) {
+      if (now - this.lastCtrlCTime <= 1500) {
         this.stop();
         return;
       }
+      this.lastCtrlCTime = now;
+      this.statusToast = "Press Ctrl+C again to quit (or :q / Ctrl+D)";
+      return;
     }
 
     // Approval mode
@@ -1077,6 +1222,11 @@ export class ThrydApp {
       return;
     }
     if (m.button === "left" && !m.release) {
+      // Clicking the docked bottom prompt bar enters INSERT mode
+      if (!this.readOnly && this.backend && m.y === this.height - 2) {
+        this.mode = "INSERT";
+        return;
+      }
       const clickedRow = this.scrollTop + Math.max(0, m.y - 1);
       const row = this.cachedLayout.rows[clickedRow];
       if (row?.focusId) {
@@ -1189,13 +1339,22 @@ export class ThrydApp {
   }
 
   private handleInsertKey(ev: KeyEvent): void {
+    const slashMatches = filterSlashCommands(this.slashCatalog, this.inputBuffer);
+    const hasSlashMenu = slashMatches.length > 0;
+
     if (ev.key === "escape") {
       this.mode = "NORMAL";
       this.pendingKey = "";
+      this.slashMenuSelected = 0;
+      return;
+    }
+    // Ctrl+D on empty input quits cleanly (standard Unix / Claude Code / agy convention)
+    if (ev.ctrl && ev.key === "d" && this.inputBuffer.length === 0) {
+      this.stop();
       return;
     }
     if (ev.paste !== undefined) {
-      this.inputBuffer += ev.paste;
+      this.insertTextAtCursor(ev.paste);
       return;
     }
     if (ev.ctrl && ev.key === "x") {
@@ -1209,13 +1368,43 @@ export class ThrydApp {
     }
     this.pendingKey = "";
 
+    // Slash-command popup navigation
+    if (hasSlashMenu) {
+      if (ev.key === "up" || (ev.ctrl && ev.key === "p")) {
+        this.slashMenuSelected =
+          (this.slashMenuSelected - 1 + slashMatches.length) % slashMatches.length;
+        return;
+      }
+      if (ev.key === "down" || (ev.ctrl && ev.key === "n")) {
+        this.slashMenuSelected = (this.slashMenuSelected + 1) % slashMatches.length;
+        return;
+      }
+      if (ev.key === "tab") {
+        const chosen = slashMatches[this.slashMenuSelected];
+        if (chosen) {
+          this.inputBuffer = `${chosen.name} `;
+          this.inputCursor = this.inputBuffer.length;
+          this.slashMenuSelected = 0;
+        }
+        return;
+      }
+    }
+
     if (ev.key === "enter" && (ev.shift || ev.alt)) {
-      this.inputBuffer += "\n";
+      this.insertTextAtCursor("\n");
       return;
     }
     if (ev.key === "enter") {
-      const prompt = this.inputBuffer.trim();
+      let prompt = this.inputBuffer.trim();
+      if (hasSlashMenu && slashMatches[this.slashMenuSelected]) {
+        const chosen = slashMatches[this.slashMenuSelected]!;
+        if (prompt !== chosen.name) {
+          prompt = chosen.name;
+        }
+      }
       this.inputBuffer = "";
+      this.inputCursor = 0;
+      this.slashMenuSelected = 0;
       this.historyIdx = -1;
       this.mode = "NORMAL";
       if (prompt) {
@@ -1235,8 +1424,55 @@ export class ThrydApp {
       }
       return;
     }
+
+    // Cursor movement & readline-style editing
+    if (ev.key === "left") {
+      this.inputCursor = Math.max(0, this.inputCursor - 1);
+      return;
+    }
+    if (ev.key === "right") {
+      this.inputCursor = Math.min(this.inputBuffer.length, this.inputCursor + 1);
+      return;
+    }
+    if (ev.key === "home" || (ev.ctrl && ev.key === "a")) {
+      this.inputCursor = 0;
+      return;
+    }
+    if (ev.key === "end" || (ev.ctrl && ev.key === "e")) {
+      this.inputCursor = this.inputBuffer.length;
+      return;
+    }
+    if (ev.ctrl && ev.key === "u") {
+      this.inputBuffer = this.inputBuffer.slice(this.inputCursor);
+      this.inputCursor = 0;
+      this.slashMenuSelected = 0;
+      return;
+    }
+    if (ev.ctrl && ev.key === "w") {
+      const before = this.inputBuffer.slice(0, this.inputCursor);
+      const trimmed = before.replace(/\S+\s*$/, "");
+      this.inputBuffer = trimmed + this.inputBuffer.slice(this.inputCursor);
+      this.inputCursor = trimmed.length;
+      this.slashMenuSelected = 0;
+      return;
+    }
     if (ev.key === "backspace") {
-      this.inputBuffer = this.inputBuffer.slice(0, -1);
+      if (this.inputCursor > 0) {
+        this.inputBuffer =
+          this.inputBuffer.slice(0, this.inputCursor - 1) +
+          this.inputBuffer.slice(this.inputCursor);
+        this.inputCursor--;
+        this.slashMenuSelected = 0;
+      }
+      return;
+    }
+    if (ev.key === "delete") {
+      if (this.inputCursor < this.inputBuffer.length) {
+        this.inputBuffer =
+          this.inputBuffer.slice(0, this.inputCursor) +
+          this.inputBuffer.slice(this.inputCursor + 1);
+        this.slashMenuSelected = 0;
+      }
       return;
     }
     if (ev.key === "up" && !this.inputBuffer.includes("\n")) {
@@ -1245,6 +1481,7 @@ export class ThrydApp {
         this.historyIdx =
           this.historyIdx === -1 ? hist.length - 1 : Math.max(0, this.historyIdx - 1);
         this.inputBuffer = hist[this.historyIdx] ?? "";
+        this.inputCursor = this.inputBuffer.length;
       }
       return;
     }
@@ -1258,12 +1495,57 @@ export class ThrydApp {
           this.historyIdx++;
           this.inputBuffer = hist[this.historyIdx] ?? "";
         }
+        this.inputCursor = this.inputBuffer.length;
       }
       return;
     }
     if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
-      this.inputBuffer += ev.key;
+      this.insertTextAtCursor(ev.key);
     }
+  }
+
+  private insertTextAtCursor(text: string): void {
+    const pos = Math.max(0, Math.min(this.inputCursor, this.inputBuffer.length));
+    this.inputBuffer = this.inputBuffer.slice(0, pos) + text + this.inputBuffer.slice(pos);
+    this.inputCursor = pos + text.length;
+    this.slashMenuSelected = 0;
+  }
+
+  private handleSlashCommandInInsert(prompt: string): boolean {
+    if (!prompt.startsWith("/")) return false;
+    const parts = prompt.slice(1).trim().split(/\s+/);
+    const cmd = (parts[0] ?? "").toLowerCase();
+    const arg = parts.slice(1).join(" ").trim();
+    if (!cmd) return false;
+
+    // Dedicated /thryd-* namespace never collides with native CLI /help, /clear, /compact, etc.
+    const thrydCommandMap: Record<string, string> = {
+      "thryd-help": "help",
+      "thryd-theme": arg ? `theme ${arg}` : "theme",
+      "thryd-sessions": "sessions",
+      "thryd-resume": arg ? `resume ${arg}` : "sessions",
+      "thryd-export": arg ? `w ${arg}` : `w thryd-${this.getSession().sessionID}.md`,
+      "thryd-filter": arg ? `filter ${arg}` : "filter",
+      "thryd-marks": "marks",
+      "thryd-files": "copen",
+      "thryd-gc": "gc",
+      "thryd-quit": "q",
+    };
+
+    if (cmd in thrydCommandMap) {
+      this.executeCommand(thrydCommandMap[cmd]!);
+      return true;
+    }
+
+    const hostInteractiveOnly = new Set(["login", "logout", "config", "mcp", "permissions", "vim"]);
+    if (hostInteractiveOnly.has(cmd)) {
+      const backend = this.getSession().backend;
+      this.statusToast = `Run '${backend}' directly once for /${cmd} — thryd never handles auth/host setup`;
+      return true;
+    }
+
+    // All native CLI /commands (e.g. /help, /compact, /clear, /review, skills) pass straight through!
+    return false;
   }
 
   private handleCommandKey(ev: KeyEvent): void {
@@ -1341,46 +1623,6 @@ export class ThrydApp {
     if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
       this.pipeBuffer += ev.key;
     }
-  }
-
-  private handleSlashCommandInInsert(prompt: string): boolean {
-    if (!prompt.startsWith("/")) return false;
-    const parts = prompt.slice(1).trim().split(/\s+/);
-    const cmd = (parts[0] ?? "").toLowerCase();
-    const arg = parts.slice(1).join(" ").trim();
-    if (!cmd) return false;
-
-    const thrydCommandMap: Record<string, string> = {
-      help: "help",
-      theme: arg ? `theme ${arg}` : "theme",
-      sessions: "sessions",
-      resume: arg ? `resume ${arg}` : "sessions",
-      export: arg ? `w ${arg}` : `w thryd-${this.getSession().sessionID}.md`,
-      w: arg ? `w ${arg}` : `w thryd-${this.getSession().sessionID}.md`,
-      filter: arg ? `filter ${arg}` : "filter",
-      marks: "marks",
-      copen: "copen",
-      files: "copen",
-      gc: "gc",
-      quit: "q",
-      exit: "q",
-      q: "q",
-    };
-
-    if (cmd in thrydCommandMap) {
-      this.executeCommand(thrydCommandMap[cmd]!);
-      return true;
-    }
-
-    const hostInteractiveOnly = new Set(["login", "logout", "config", "mcp", "permissions", "vim"]);
-    if (hostInteractiveOnly.has(cmd)) {
-      const backend = this.getSession().backend;
-      this.statusToast = `Run '${backend}' directly once for /${cmd} — thryd never handles auth/host setup`;
-      return true;
-    }
-
-    // All other /commands (e.g. /compact, /review, custom skills) pass straight through to the CLI
-    return false;
   }
 
   private handleNormalKey(ev: KeyEvent): void {

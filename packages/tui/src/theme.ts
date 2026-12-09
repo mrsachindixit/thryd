@@ -19,6 +19,9 @@ export interface ThemePalette {
   diffHunk: string;
   searchHitBg: string;
   searchHitFg: string;
+  inputBg: string;
+  inputFg: string;
+  inputAccent: string;
 }
 
 export interface GlyphSet {
@@ -103,6 +106,9 @@ export const THEMES: Record<string, ThemePalette> = {
     diffHunk: "\x1b[38;2;137;220;235m",
     searchHitBg: "\x1b[48;2;249;226;175m",
     searchHitFg: "\x1b[38;2;17;17;27m",
+    inputBg: "\x1b[48;2;20;42;56m",
+    inputFg: "\x1b[38;2;235;245;255m",
+    inputAccent: "\x1b[38;2;166;227;161m",
   },
   "high-contrast": {
     name: "high-contrast",
@@ -125,6 +131,9 @@ export const THEMES: Record<string, ThemePalette> = {
     diffHunk: "\x1b[96m",
     searchHitBg: "\x1b[103m",
     searchHitFg: "\x1b[30m",
+    inputBg: "\x1b[46m",
+    inputFg: "\x1b[30m",
+    inputAccent: "\x1b[92m",
   },
   nord: {
     name: "nord",
@@ -147,6 +156,9 @@ export const THEMES: Record<string, ThemePalette> = {
     diffHunk: "\x1b[38;2;136;192;208m",
     searchHitBg: "\x1b[48;2;235;203;139m",
     searchHitFg: "\x1b[38;2;46;52;64m",
+    inputBg: "\x1b[48;2;36;58;74m",
+    inputFg: "\x1b[38;2;236;239;244m",
+    inputAccent: "\x1b[38;2;163;190;140m",
   },
   "ansi-16": {
     name: "ansi-16",
@@ -169,6 +181,9 @@ export const THEMES: Record<string, ThemePalette> = {
     diffHunk: "\x1b[36m",
     searchHitBg: "\x1b[43m",
     searchHitFg: "\x1b[30m",
+    inputBg: "\x1b[42m",
+    inputFg: "\x1b[30m",
+    inputAccent: "\x1b[92m",
   },
 };
 
@@ -193,6 +208,9 @@ export const NO_COLOR_THEME: ThemePalette = {
   diffHunk: "",
   searchHitBg: "",
   searchHitFg: "",
+  inputBg: "",
+  inputFg: "",
+  inputAccent: "",
 };
 
 export function isNoColorEnv(): boolean {

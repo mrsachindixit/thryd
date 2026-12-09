@@ -117,12 +117,16 @@ export function parseClaudeRecord(raw: unknown, state: ClaudeParserState): Agent
       state.cwd = asString(obj.cwd, state.cwd);
       state.sessionID = asString(obj.session_id, state.sessionID);
       state.emittedSessionStart = true;
+      const rawSlash = Array.isArray(obj.slash_commands)
+        ? obj.slash_commands.filter((s): s is string => typeof s === "string" && s.length > 0)
+        : undefined;
       events.push({
         type: "SessionStarted",
         sessionID: state.sessionID,
         backend: "claude",
         model: state.model,
         cwd: state.cwd,
+        slashCommands: rawSlash && rawSlash.length > 0 ? rawSlash : undefined,
       });
       return events;
     }

@@ -192,13 +192,15 @@ auto_expand = true
 
 ## 5. `/slash` Commands Inside `thryd`
 
+Typing `/` in `INSERT` mode opens a live-filtered autocomplete menu (`↑`/`↓`, `Tab`, `Enter`) populated from your active CLI's commands, local `.claude/commands/*.md` & `.agents/skills/*/SKILL.md`, and `/thryd-*`:
+
 | Type | Examples | Behavior in `INSERT` Mode |
 | --- | --- | --- |
-| **Custom skills & prompt commands** | `/compact`, `/review`, `.claude/commands/*`, `SKILL.md` | Forwarded directly to the active coding CLI (`claude`, `agy`, `pi`, `opencode`). |
-| **`thryd` UI & session commands** | `/help`, `/theme nord`, `/sessions`, `/resume`, `/export out.md`, `/filter`, `/marks`, `/files`, `/gc`, `/quit` | Handled locally by `thryd` (zero tokens spent). |
+| **Native CLI commands & custom skills** | `/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `SKILL.md` | Forwarded directly to the active coding CLI (`claude`, `agy`, `pi`, `opencode`) — never stolen by `thryd`. |
+| **`thryd` UI & session controls** | `/thryd-help`, `/thryd-theme nord`, `/thryd-sessions`, `/thryd-export out.md`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit` | Handled locally by `thryd` (same as `:help`, `:theme`, `:q` — zero tokens spent). |
 | **Host interactive setup popups** | `/login`, `/config`, `/mcp`, `/permissions`, `/vim` | Intercepted with a clear reminder to run the host CLI directly once (since `thryd` never handles auth/credentials). |
 
-*(In `NORMAL` mode, `/` starts Vim-style deep regex search across prompts, replies, thinking, and collapsed steps.)*
+*(In `NORMAL` mode, `/` starts Vim-style deep regex search across prompts, replies, thinking, and collapsed steps. Tip: hold `Shift` while dragging with your mouse to select/copy terminal text, or press `y` to yank cleanly!)*
 
 ---
 
