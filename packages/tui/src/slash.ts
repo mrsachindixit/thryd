@@ -76,6 +76,7 @@ const BACKEND_BUILTIN_COMMANDS: Record<BackendName, readonly SlashCommandItem[]>
   claude: [
     { name: "/compact", source: "claude", description: "Compact conversation context" },
     { name: "/clear", source: "claude", description: "Clear conversation history" },
+    { name: "/usage", source: "claude", description: "Show account & plan quota usage" },
     { name: "/cost", source: "claude", description: "Show token & cost usage" },
     { name: "/review", source: "claude", description: "Request a code review" },
     { name: "/init", source: "claude", description: "Initialize CLAUDE.md for this project" },
@@ -109,6 +110,7 @@ const BACKEND_BUILTIN_COMMANDS: Record<BackendName, readonly SlashCommandItem[]>
     { name: "/boost", source: "agy", description: "Deep thinking & rigorous verification mode" },
     { name: "/grill-me", source: "agy", description: "Interactive design alignment interview" },
     { name: "/learn", source: "agy", description: "Persist a rule or workflow for future tasks" },
+    { name: "/usage", source: "agy", description: "Show account quota usage" },
     { name: "/help", source: "agy", description: "Show Antigravity CLI help" },
   ],
   pi: [

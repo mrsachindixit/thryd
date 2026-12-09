@@ -199,15 +199,45 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
     config: structuredClone(DEFAULT_CONFIG),
     readOnly: true,
     gitInfo: { isRepo: true, branch: "main", dirty: true },
+    availableSessions: [
+      {
+        sessionID: "s1",
+        title: "Fix auth race",
+        cwd: "/repo",
+        backend: "claude",
+        updatedAt: FIXED_NOW,
+      },
+      {
+        sessionID: "s2",
+        title: "Add rate limiter",
+        cwd: "/repo",
+        backend: "pi",
+        updatedAt: FIXED_NOW - 60000,
+      },
+      {
+        sessionID: "s3",
+        title: "Migrate SQLite",
+        cwd: "/repo",
+        backend: "opencode",
+        updatedAt: FIXED_NOW - 120000,
+      },
+      {
+        sessionID: "s4",
+        title: "Audit CI pipeline",
+        cwd: "/repo",
+        backend: "agy",
+        updatedAt: FIXED_NOW - 180000,
+      },
+    ],
     nowMs: FIXED_NOW,
   });
-  app.renderToBuffer(98, 28);
+  app.renderToBuffer(98, 29);
   // Jump to top, move to Turn 2 sub-thread and expand it so both collapsed & expanded states show!
   sendKeys(app, "gg");
   sendKeys(app, "J");
   sendKeys(app, "j");
   sendKeys(app, "\r");
-  const buf = app.renderToBuffer(98, 28);
+  const buf = app.renderToBuffer(98, 29);
   const rendered = renderBufferGroup(buf, {
     title: "thryd — collapsible conversation view (collapsed + expanded + ★ pins)",
     badgeText: "claude",

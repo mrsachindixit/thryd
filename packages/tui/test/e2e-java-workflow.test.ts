@@ -365,4 +365,178 @@ bell = true
     typeKeys(app, "i/deploy-check\r");
     expect(sentPrompts).toEqual(["/help", "/compact", "/deploy-check"]);
   });
+
+  it("supports Top Menu Bar (Sessions, Commands, Tools, View, Help, Quit) via Alt shortcuts and mouse clicks", async () => {
+    const sentPrompts: string[] = [];
+    let quitCalled = false;
+    let switchedToId = "";
+
+    const app = new ThrydApp({
+      config: structuredClone(DEFAULT_CONFIG),
+      noColor: true,
+      readOnly: false,
+      availableSessions: [
+        {
+          sessionID: "sess-claude-1",
+          backend: "claude",
+          cwd: "/workspace",
+          filePath: "/tmp/claude-1.jsonl",
+          title: "Refactor auth middleware",
+          updatedAt: Date.parse("2026-12-09T09:00:00Z"),
+        },
+        {
+          sessionID: "sess-agy-2",
+          backend: "agy",
+          cwd: "/workspace",
+          filePath: "/tmp/agy-2.jsonl",
+          title: "Fix Spring Boot startup",
+          updatedAt: Date.parse("2026-12-09T08:30:00Z"),
+        },
+      ],
+      onSwitchSession: async (sess) => {
+        switchedToId = sess.sessionID;
+        return {
+          sessionID: sess.sessionID,
+          backend: sess.backend as "claude" | "agy",
+          model: "claude-sonnet",
+          cwd: sess.cwd,
+          turns: [],
+          totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
+          totalCostUSD: 0,
+        };
+      },
+      onQuit: () => {
+        quitCalled = true;
+      },
+      backend: {
+        sendPrompt: (text) => sentPrompts.push(text),
+        interrupt: () => undefined,
+        close: () => undefined,
+      },
+      nowMs: Date.parse("2026-12-09T09:15:00Z"),
+    });
+
+    app.pushEvent({
+      type: "SessionStarted",
+      sessionID: "live-menu",
+      backend: "claude",
+      model: "claude-sonnet",
+      cwd: "/workspace",
+    });
+
+    // 1. Top menu bar renders at row y = 1 with session count & all menus
+    const baseText = app.renderToBuffer(96, 24).toPlainText();
+    const row1 = baseText.split("\n")[1] ?? "";
+    expect(row1).toContain("Sessions (2)");
+    expect(row1).toContain("Commands ▾");
+    expect(row1).toContain("Tools ▾");
+    expect(row1).toContain("View ▾");
+    expect(row1).toContain("Help");
+    expect(row1).toContain("Quit");
+
+    // 2. Alt+S opens multi-backend Sessions Picker & Enter switches to selected session
+    typeKeys(app, "\x1bs");
+    const sessView = app.renderToBuffer(96, 24).toPlainText();
+    expect(sessView).toContain("Refactor auth middleware");
+    expect(sessView).toContain("Fix Spring Boot startup");
+    typeKeys(app, "\r");
+    await Promise.resolve();
+    expect(switchedToId).toBe("sess-claude-1");
+
+    // 3. Alt+C opens Commands dropdown showing /usage and Enter dispatches to backend
+    typeKeys(app, "\x1bc");
+    const cmdView = app.renderToBuffer(96, 24).toPlainText();
+    expect(cmdView).toContain("claude Commands");
+    expect(cmdView).toContain("/usage");
+    // Move down to /usage (2nd item after /compact or locate it cleanly)
+    const lines = cmdView.split("\n");
+    const usageLineIdx = lines.findIndex((l) => l.includes("/usage"));
+    expect(usageLineIdx).toBeGreaterThan(2);
+    // Click directly on the /usage row inside the dropdown (1-based SGR mouse coords)
+    const usageCol = lines[usageLineIdx]!.indexOf("/usage") + 1;
+    const usageRow = usageLineIdx + 1;
+    typeKeys(app, `\x1b[<0;${usageCol};${usageRow}M`);
+    expect(sentPrompts).toContain("/usage");
+
+    // 4. Alt+T opens Tools dropdown, Right arrow cycles to View dropdown, Esc closes it
+    typeKeys(app, "\x1bt");
+    expect(app.renderToBuffer(96, 24).toPlainText()).toContain("Quickfix: files & errors");
+    typeKeys(app, "\x1b[C"); // Right arrow -> View dropdown
+    const viewMenu = app.renderToBuffer(96, 24).toPlainText();
+    expect(viewMenu).toContain("View & Themes");
+    expect(viewMenu).toContain("Theme: Nord");
+    typeKeys(app, "\x1b"); // Esc closes dropdown
+    expect(app.renderToBuffer(96, 24).toPlainText()).not.toContain("View & Themes");
+
+    // 5. Clicking "Help" on row y = 1 (1-based row 2) toggles Help overlay
+    const helpCol = row1.indexOf("Help") + 2;
+    typeKeys(app, `\x1b[<0;${helpCol};2M`);
+    expect(app.renderToBuffer(96, 24).toPlainText()).toContain("thryd Keybindings");
+    typeKeys(app, "\x1b");
+
+    // 6. Clicking "Quit" on row y = 1 (1-based row 2) quits cleanly
+    const quitCol = row1.indexOf("Quit") + 2;
+    typeKeys(app, `\x1b[<0;${quitCol};2M`);
+    expect(quitCalled).toBe(true);
+  });
+
+  it("tints inline code spans and fenced code blocks inside @agent replies", () => {
+    const prevColorTerm = process.env.COLORTERM;
+    const prevNoColor = process.env.NO_COLOR;
+    process.env.COLORTERM = "truecolor";
+    process.env.NO_COLOR = "";
+
+    try {
+      const app = new ThrydApp({
+        config: structuredClone(DEFAULT_CONFIG),
+        noColor: false,
+        readOnly: true,
+        nowMs: Date.parse("2026-12-09T09:20:00Z"),
+      });
+
+      app.pushEvent({
+        type: "SessionStarted",
+        sessionID: "code-tint",
+        backend: "claude",
+        model: "claude-sonnet",
+        cwd: "/workspace",
+      });
+      app.pushEvent({
+        type: "UserPrompt",
+        turnID: "t1",
+        text: "Show a tiny Java snippet",
+        timestamp: "2026-12-09T09:19:00Z",
+      });
+      app.pushEvent({
+        type: "AssistantText",
+        turnID: "t1",
+        text: "Run `javac Main.java`:\n```java\nSystem.out.println(42);\n```",
+        isFinal: true,
+      });
+      app.pushEvent({
+        type: "TurnCompleted",
+        turnID: "t1",
+        usage: { inputTokens: 100, outputTokens: 40, cacheRead: 0 },
+        durationMs: 1000,
+      });
+
+      const buf = app.renderToBuffer(90, 20);
+      const lines = buf.toPlainText().split("\n");
+      const inlineRow = lines.findIndex((l) => l.includes("`javac Main.java`"));
+      const codeRow = lines.findIndex((l) => l.includes("System.out.println(42);"));
+      expect(inlineRow).toBeGreaterThan(0);
+      expect(codeRow).toBeGreaterThan(inlineRow);
+
+      const plainCell = buf.getCell(lines[inlineRow]!.indexOf("Run"), inlineRow);
+      const inlineCodeCell = buf.getCell(lines[inlineRow]!.indexOf("javac"), inlineRow);
+      const fencedCodeCell = buf.getCell(lines[codeRow]!.indexOf("System"), codeRow);
+
+      // Both inline code and fenced code use diffHunk tinting (different fg from normal prose)
+      expect(inlineCodeCell?.styleKey).not.toBe(plainCell?.styleKey);
+      expect(fencedCodeCell?.styleKey).not.toBe(plainCell?.styleKey);
+    } finally {
+      process.env.COLORTERM = prevColorTerm;
+      process.env.NO_COLOR = prevNoColor;
+    }
+  });
 });

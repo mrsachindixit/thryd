@@ -563,10 +563,58 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
 
       if (turn.reply) {
         const replyLines = wrapText(turn.reply, contentWidth - 4);
+        let inCodeFence = false;
         for (let ri = 0; ri < replyLines.length; ri++) {
           const line = replyLines[ri]!;
+          const trimmed = line.trim();
+          if (trimmed.startsWith("```")) {
+            inCodeFence = !inCodeFence;
+            rows.push({
+              segments: [{ x: 6, text: line, style: { fg: theme.muted, dim: true } }],
+              focusId: replyFocusId,
+              turnIndex: turn.index,
+              searchTarget: "reply",
+              searchLineIndex: ri,
+              rawText: line,
+            });
+            continue;
+          }
+          if (inCodeFence) {
+            rows.push({
+              segments: [{ x: 6, text: line, style: { fg: theme.diffHunk } }],
+              focusId: replyFocusId,
+              turnIndex: turn.index,
+              searchTarget: "reply",
+              searchLineIndex: ri,
+              rawText: line,
+            });
+            continue;
+          }
+          // Tint `inline code` spans cleanly without altering raw text
+          const segs: RenderedRow["segments"] = [];
+          const inlineRe = /`[^`]+`/g;
+          let lastIdx = 0;
+          let cx = 6;
+          for (const m of line.matchAll(inlineRe)) {
+            const idx = m.index ?? 0;
+            if (idx > lastIdx) {
+              const plainPart = line.slice(lastIdx, idx);
+              segs.push({ x: cx, text: plainPart, style: { fg: theme.fg } });
+              cx += plainPart.length;
+            }
+            const codePart = m[0];
+            segs.push({ x: cx, text: codePart, style: { fg: theme.diffHunk, bold: true } });
+            cx += codePart.length;
+            lastIdx = idx + codePart.length;
+          }
+          if (lastIdx < line.length) {
+            segs.push({ x: cx, text: line.slice(lastIdx), style: { fg: theme.fg } });
+          }
+          if (segs.length === 0) {
+            segs.push({ x: 6, text: line, style: { fg: theme.fg } });
+          }
           rows.push({
-            segments: [{ x: 6, text: line, style: { fg: theme.fg } }],
+            segments: segs,
             focusId: replyFocusId,
             turnIndex: turn.index,
             searchTarget: "reply",

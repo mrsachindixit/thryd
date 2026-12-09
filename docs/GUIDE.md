@@ -59,22 +59,23 @@ refreshPromise lock. All 14 auth tests pass.
 
 ```text
 ┌─ thryd ─────────────────────────────────────── backend: claude · main* ─┐  ◄── ① Active backend + git branch & dirty marker
-│                                                                         │
-│  @you · 2m ago                                                          │  ◄── ② Top-level prompt
+│  Sessions (4) │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit  Alt+S/C/T/V│  ◄── ② Clickable Top Menu Bar (multi-session & CLI commands)
+│  @you · 2m ago                                                          │  ◄── ③ Top-level prompt
 │  Fix the 401 token refresh race condition in src/auth/session.ts        │
 │  │                                                                      │
-│  ├─▶ [+] 6 steps · 2 reads · 1 edit · 1 bash (14.2s)     [Enter: open]  │  ◄── ③ Collapsible stage summary bar
-│  │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0      [PINNED]    │  ◄── ④ Actionable watchlist pin (Enter/y/|)
+│  ├─▶ [+] 6 steps · 2 reads · 1 edit · 1 bash (14.2s)     [Enter: open]  │  ◄── ④ Collapsible stage summary bar
+│  │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0      [PINNED]    │  ◄── ⑤ Actionable watchlist pin (Enter/y/|)
 │  │                                                                      │
-│  └─▶ @claude · 1m ago                                                   │  ◄── ⑤ Agent final answer (always visible)
+│  └─▶ @claude · 1m ago                                                   │  ◄── ⑥ Agent final answer (with inline/fenced code tinting)
 │      Fixed the race condition by adding an in-flight refresh lock in    │
 │      `refreshAccessToken()`. All 14 auth tests pass.                    │
 ├─────────────────────────────────────────────────────────────────────────┤
-│ NORMAL │ Thread 2/2 │ 12.4k tok · $0.08 │ [j/k] move [Enter] fold [i]   │  ◄── ⑥ Width-adaptive status bar
+│ NORMAL │ Thread 2/2 │ 12.4k tok · $0.08 │ [j/k] move [→/←] fold [i]     │  ◄── ⑦ Width-adaptive status bar (+ docked prompt bar)
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Live execution:** running turns show an animated spinner (`⠋ Step 3: Edit src/auth/session.ts...`) and auto-collapse on completion unless `--keep-open` is set or a matched highlight rule has `auto_expand = true`.
+- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to switch past sessions across all 4 CLIs in one window, **`Commands ▾`** (`Alt+C`) to run native CLI commands (`/usage`, `/compact`, `/review`, project skills), **`Tools ▾`** (`Alt+T`) for search/diff/undo/export/quickfix, **`View ▾`** (`Alt+V`) for expand/collapse/themes, or **`Help`** / **`Quit`** (`Alt+H` / `Alt+Q`).
+- **Live execution:** running turns show an animated spinner (`⠋ Waiting for claude...` -> `⠋ Step 3: Edit src/auth/session.ts...`) and auto-collapse on completion unless `--keep-open` is set or a matched highlight rule has `auto_expand = true`.
 - **Follow mode:** scrolling up pauses auto-scroll (`▼ new activity`); pressing `G` jumps to the latest turn and resumes following.
 
 ---

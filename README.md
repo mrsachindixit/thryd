@@ -61,11 +61,12 @@ thryd --backend agy          # drives your installed Antigravity CLI (agy)
 
 Once an interaction is modeled as structured turns and stages instead of flat scrollback, classic keyboard-first developer tools become possible across every session:
 
-| Feature | How to Use It (Keys / Commands / Flags) | Why It Matters |
+| Feature | How to Use It (Menu / Mouse / Keys) | Why It Matters |
 | --- | --- | --- |
-| **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `auto_expand = true`, `color`, `bell = true`); `]h` / `[h` (next/prev highlight), `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and `]h`/`[h` jumps straight from highlight to highlight. |
-| **Deep Regex Search & Turn Filtering** | `/` (forward), `?` (backward), `n` / `N` (next/prev), `*` (word under cursor), `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
-| **Modal Vim & `mutt` Keyboard Ergonomics** | `j`/`k` (`{count}j`), `→`/`←` (`l`/`h`) or `Enter`/`Space`/`za`, `J`/`K` or `]]`/`[[`, `zM`/`zR`, `gg`/`G`, `Ctrl+D`/`Ctrl+U`, mouse click/scroll, `i`/`a` (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`) | Instead of fighting awkward scrollbars or re-typing long prompts inline, navigate huge 1,000-turn sessions from the home row, expand/collapse stages with arrow keys or Vim keys, or compose multi-line prompts in `$EDITOR`. |
+| **Clickable Top Menu Bar & Multi-Session Switcher** | Top bar (`Sessions (N) │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit`) — click any menu or press **`Alt+S/C/T/V/H/Q`** (`Ctrl+P` + `Tab`) | Brings IDE-like ergonomics to the terminal: switch between past sessions across Claude Code, Pi, OpenCode, and `agy` in one window, launch native CLI commands like `/usage` or `/compact` from `Commands ▾`, and reach every feature without memorizing shortcuts. |
+| **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `auto_expand = true`, `color`, `bell = true`); `Tools ▾` or `]h` / `[h`, `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and `]h`/`[h` jumps straight from highlight to highlight. |
+| **Deep Regex Search & Turn Filtering** | `Tools ▾` -> Search, or `/` (forward), `?` (backward), `n` / `N` (next/prev), `*` (word under cursor), `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
+| **Arrow Keys, Mouse & Optional Vim Accelerators** | Mouse click/scroll, `↑`/`↓` to move, `→`/`←` or `Enter`/`Space` to expand/collapse, click prompt bar (`i`) to type (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`); optional Vim keys (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one with mouse, top menus, and arrow keys — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
 | **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
 | **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
 | **Quickfix File & Error Drawer** | `Ctrl+G` or `:copen` (`Enter` jumps to step, `o` opens file in `$EDITOR` at line) | Instead of hunting file paths and stack traces through chat history, get one Vim-style index of every file touched (`Read`/`Edit`/`Write`) and every failed command across the session. |
@@ -121,18 +122,20 @@ pin_when_collapsed = true
 
 See [fixtures/config.toml](./fixtures/config.toml) for the complete sample config (including `[redact]` patterns and `[keymap]` overrides).
 
-### Keyboard Reference (`NORMAL` & `INSERT` Modes)
+### Keyboard & Menu Reference (`NORMAL` & `INSERT` Modes)
+
+*(Everything below is also clickable from the **Top Menu Bar**: `Sessions │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit` — or via **`Alt+S/C/T/V/H/Q`**.)*
 
 | Keys | Action | Keys | Action |
 | --- | --- | --- | --- |
-| `j` / `k` / `↑` / `↓` | Move focus (`{count}j` supported) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
-| `J` / `K` / `]]` / `[[` | Next / previous top-level turn | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
-| `]h` / `[h` | Jump next / previous highlighted step (`★`) | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
-| `→` / `←` · `l` / `h` · `Enter` | Expand / collapse stage or inspect step/pin drawer | `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks`) |
-| `zM` / `zR` | Collapse all / expand all stages | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
-| `gg` / `G` | Jump to first / latest turn (resumes follow) | `i` / `a` (`Esc`) | Enter `INSERT` mode (`Shift+Enter` newline, `Ctrl+X Ctrl+E` `$EDITOR`) |
-| `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `:` / `F1` / `Ctrl+C` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help / Interrupt |
-| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `Ctrl+D` / `Ctrl+U` | Half-page scroll down / up |
+| `Alt+S` / `C` / `T` / `V` | Open `Sessions` / `Commands ▾` / `Tools ▾` / `View ▾` | `Alt+H` / `Alt+Q` / `Ctrl+D` | Toggle Help / Quit `thryd` cleanly |
+| `↑` / `↓` · `j` / `k` | Move focus (`{count}j` supported) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
+| `→` / `←` · `l` / `h` · `Enter` | Expand / collapse stage or inspect step/pin drawer | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
+| `J` / `K` / `]]` / `[[` | Next / previous top-level turn | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
+| `]h` / `[h` | Jump next / previous highlighted step (`★`) | `m{a-z}` / `'{a-z}` | Set / jump to persistent bookmark (`:marks`) |
+| `zM` / `zR` · `gg` / `G` | Collapse/expand all · first/latest turn | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
+| `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `i` / click prompt (`Esc`) | Type prompt (`/` autocomplete, `Shift+Enter`, `Ctrl+C` clear) |
+| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `:` / `F1` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help |
 
 ---
 

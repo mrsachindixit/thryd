@@ -105,6 +105,24 @@ interface UndoConfirmState {
   afterTree: string;
 }
 
+type TopMenuId = "sessions" | "commands" | "tools" | "view" | "help" | "quit";
+type DropdownMenuId = "commands" | "tools" | "view";
+
+interface MenuActionItem {
+  label: string;
+  hint?: string;
+  run: () => void;
+}
+
+interface ActiveDropdownMenu {
+  id: DropdownMenuId;
+  selected: number;
+  x0: number;
+  y0: number;
+  boxW: number;
+  items: MenuActionItem[];
+}
+
 const COMMANDS = [
   "q",
   "w",
@@ -196,6 +214,8 @@ export class ThrydApp {
   private undoConfirm: UndoConfirmState | null = null;
   private helpOpen = false;
   private marksOpen = false;
+  private activeMenu: ActiveDropdownMenu | null = null;
+  private menuBarHitboxes: Array<{ id: TopMenuId; x0: number; x1: number }> = [];
   private sessionAllowedTools = new Set<string>();
 
   // Runtime
@@ -496,7 +516,7 @@ export class ThrydApp {
       this.focusedIdx = 0;
     }
 
-    const headerRows = 1;
+    const headerRows = 2;
     const showDockedPrompt = !this.readOnly && Boolean(this.backend);
     const footerRows = this.mode === "INSERT" || showDockedPrompt ? 3 : 2;
     const bodyHeight = Math.max(3, height - headerRows - footerRows);
@@ -530,6 +550,9 @@ export class ThrydApp {
     });
     buf.writeText(leftHeader.length + fillLen, 0, rightHeader, { fg: this.theme.muted });
     buf.writeText(width - 1, 0, this.glyphs.topRight, { fg: this.theme.border });
+
+    // 1b. Sleek 1-line Top Menu Bar (clickable + Alt+S/C/T/V/H/Q shortcuts)
+    this.renderTopMenuBar(buf, width);
 
     // 2. Main scrollable thread body
     for (let y = 0; y < bodyHeight; y++) {
@@ -567,11 +590,22 @@ export class ThrydApp {
     }
 
     // Live slash-command autocomplete popup in INSERT mode
-    if (this.mode === "INSERT" && !this.drawer && !this.picker && !this.helpOpen) {
+    if (
+      this.mode === "INSERT" &&
+      !this.drawer &&
+      !this.picker &&
+      !this.helpOpen &&
+      !this.activeMenu
+    ) {
       const slashMatches = filterSlashCommands(this.slashCatalog, this.inputBuffer);
       if (slashMatches.length > 0) {
         this.renderSlashMenu(buf, headerRows, bodyHeight, width, slashMatches);
       }
+    }
+
+    // Active top-bar dropdown menu (rendered above body so it's always crisp)
+    if (this.activeMenu) {
+      this.renderActiveDropdown(buf, headerRows, bodyHeight, width);
     }
 
     // 3. Footer / status bar / prompt bar
@@ -712,6 +746,281 @@ export class ThrydApp {
     if (this.mode === "APPROVAL") return "[y] allow [a] session [n] deny [d] inspect";
     if (this.readOnly) return "[j/k] move [→/←/Enter] fold [/] search [q] quit";
     return "[j/k] move [→/←] fold [i] prompt [F1] help [:q] quit";
+  }
+
+  private renderTopMenuBar(buf: ScreenBuffer, width: number): void {
+    const y = 1;
+    buf.fillRow(y, " ", { bg: this.theme.statusBg });
+    buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border });
+    buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
+
+    const downCaret = this.glyphs.vert === "|" ? "v" : "▾";
+    const sessCount = this.availableSessions.length;
+    const entries: Array<{ id: TopMenuId; label: string }> = [
+      { id: "sessions", label: sessCount > 0 ? `Sessions (${sessCount})` : "Sessions" },
+      { id: "commands", label: `Commands ${downCaret}` },
+      { id: "tools", label: `Tools ${downCaret}` },
+      { id: "view", label: `View ${downCaret}` },
+      { id: "help", label: "Help" },
+      { id: "quit", label: "Quit" },
+    ];
+
+    this.menuBarHitboxes = [];
+    let cx = 2;
+    for (let i = 0; i < entries.length; i++) {
+      const item = entries[i]!;
+      const padded = ` ${item.label} `;
+      if (cx + padded.length >= width - 2) break;
+      const isActive =
+        (this.activeMenu && this.activeMenu.id === item.id) ||
+        (item.id === "sessions" && this.picker?.kind === "sessions") ||
+        (item.id === "help" && this.helpOpen);
+
+      const fg =
+        item.id === "quit"
+          ? this.theme.error
+          : isActive
+            ? this.theme.inputAccent
+            : item.id === "sessions"
+              ? this.theme.accent
+              : this.theme.fg;
+      const bg = isActive ? this.theme.selectedBg : this.theme.statusBg;
+
+      buf.writeText(cx, y, padded, { fg, bg, bold: isActive || item.id === "sessions" });
+      this.menuBarHitboxes.push({ id: item.id, x0: cx, x1: cx + padded.length - 1 });
+      cx += padded.length;
+      const nextEntry = entries[i + 1];
+      if (nextEntry && cx + 1 + nextEntry.label.length + 2 < width - 2) {
+        buf.writeText(cx, y, this.glyphs.vert, { fg: this.theme.border, bg: this.theme.statusBg });
+        cx += 1;
+      }
+    }
+
+    const tip = "Alt+S/C/T/V";
+    if (width - 3 - cx > tip.length + 2) {
+      buf.writeText(width - 2 - tip.length, y, tip, {
+        fg: this.theme.muted,
+        bg: this.theme.statusBg,
+        dim: true,
+      });
+    }
+  }
+
+  private buildDropdownItems(id: DropdownMenuId): MenuActionItem[] {
+    if (id === "commands") {
+      const backend = this.getSession().backend;
+      const items = this.slashCatalog
+        .filter((c) => !c.thrydCommand)
+        .slice(0, 12)
+        .map((c) => ({
+          label: `${c.name.padEnd(14)} ${c.description}`,
+          hint: `[${c.source}]`,
+          run: () => {
+            if (c.hostInteractiveOnly) {
+              this.statusToast = `Run '${backend}' directly once for ${c.name} — thryd never handles auth/host setup`;
+              return;
+            }
+            if (this.backend) {
+              this.followMode = true;
+              this.backend.sendPrompt(c.name);
+            } else {
+              this.statusToast = `Read-only preview (--view): ${c.name} requires a live ${backend} session`;
+            }
+          },
+        }));
+      return items.length > 0
+        ? items
+        : [{ label: "(no commands available)", run: () => undefined }];
+    }
+
+    if (id === "tools") {
+      return [
+        {
+          label: "Search conversation",
+          hint: "/",
+          run: () => {
+            this.mode = "SEARCH";
+            this.searchBackward = false;
+            this.searchBuffer = "";
+          },
+        },
+        {
+          label: "Jump to next ★ highlight",
+          hint: "]h",
+          run: () => this.jumpHighlight(1),
+        },
+        {
+          label: "Quickfix: files & errors",
+          hint: "Ctrl+G",
+          run: () => this.openQuickfix(),
+        },
+        {
+          label: "Turn net Git diff",
+          hint: "d",
+          run: () => this.openTurnDiffDrawer(),
+        },
+        {
+          label: "Safe undo turn changes",
+          hint: "u",
+          run: () => this.promptUndoTurn(),
+        },
+        {
+          label: "Export Markdown (.md)",
+          hint: ":w",
+          run: () => this.executeCommand(`w thryd-${this.getSession().sessionID}.md`),
+        },
+        {
+          label: "Export HTML (.html)",
+          hint: ":w",
+          run: () => this.executeCommand(`w thryd-${this.getSession().sessionID}.html`),
+        },
+        {
+          label: "Bookmarks / Marks",
+          hint: ":marks",
+          run: () => {
+            this.marksOpen = true;
+          },
+        },
+      ];
+    }
+
+    return [
+      {
+        label: "Expand all stages",
+        hint: "zR",
+        run: () => {
+          this.collapsedTurns.clear();
+          this.manuallyCollapsedTurnIDs.clear();
+          for (const t of this.getSession().turns) this.manuallyExpandedTurnIDs.add(t.id);
+        },
+      },
+      {
+        label: "Collapse all stages",
+        hint: "zM",
+        run: () => {
+          for (const t of this.getSession().turns) {
+            this.collapsedTurns.add(t.id);
+            this.manuallyExpandedTurnIDs.delete(t.id);
+            this.manuallyCollapsedTurnIDs.add(t.id);
+          }
+        },
+      },
+      {
+        label: this.keepOpen ? "Enable auto-collapse on finish" : "Keep stages expanded (keepopen)",
+        hint: ":set",
+        run: () => {
+          this.keepOpen = !this.keepOpen;
+          this.statusToast = `keepopen = ${this.keepOpen}`;
+        },
+      },
+      {
+        label: "Theme: Catppuccin Mocha",
+        run: () => this.executeCommand("theme catppuccin-mocha"),
+      },
+      {
+        label: "Theme: Nord",
+        run: () => this.executeCommand("theme nord"),
+      },
+      {
+        label: "Theme: High Contrast",
+        run: () => this.executeCommand("theme high-contrast"),
+      },
+      {
+        label: "Theme: ANSI-16",
+        run: () => this.executeCommand("theme ansi-16"),
+      },
+    ];
+  }
+
+  private openTopMenu(id: TopMenuId): void {
+    if (id === "sessions") {
+      this.activeMenu = null;
+      this.picker = { kind: "sessions", query: "", selected: 0 };
+      return;
+    }
+    if (id === "help") {
+      this.activeMenu = null;
+      this.helpOpen = !this.helpOpen;
+      return;
+    }
+    if (id === "quit") {
+      this.activeMenu = null;
+      this.stop();
+      return;
+    }
+    if (this.activeMenu?.id === id) {
+      this.activeMenu = null;
+      return;
+    }
+    const hit = this.menuBarHitboxes.find((h) => h.id === id);
+    const items = this.buildDropdownItems(id);
+    const boxW = Math.min(this.width - 4, id === "commands" ? 64 : 46);
+    const x0 = Math.max(2, Math.min(hit?.x0 ?? 2, this.width - boxW - 2));
+    this.activeMenu = { id, selected: 0, x0, y0: 2, boxW, items };
+  }
+
+  private renderActiveDropdown(
+    buf: ScreenBuffer,
+    startY: number,
+    bodyH: number,
+    width: number,
+  ): void {
+    const menu = this.activeMenu;
+    if (!menu) return;
+    const maxItems = Math.min(menu.items.length, Math.max(2, bodyH - 2), 10);
+    const boxW = Math.min(menu.boxW, width - 4);
+    const x0 = Math.max(2, Math.min(menu.x0, width - boxW - 2));
+    const y0 = startY;
+    menu.x0 = x0;
+    menu.y0 = y0;
+    menu.boxW = boxW;
+    menu.selected = Math.max(0, Math.min(menu.selected, menu.items.length - 1));
+
+    const titleMap: Record<DropdownMenuId, string> = {
+      commands: `${this.getSession().backend} Commands (Enter: run · Esc: close)`,
+      tools: "Tools (Enter: run · Esc: close)",
+      view: "View & Themes (Enter: apply · Esc: close)",
+    };
+
+    const boxH = maxItems + 2;
+    for (let i = 0; i < boxH && y0 + i < startY + bodyH; i++) {
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+    }
+    buf.writeText(
+      x0 + 2,
+      y0,
+      titleMap[menu.id],
+      { fg: this.theme.accent, bg: this.theme.statusBg, bold: true },
+      boxW - 4,
+    );
+
+    const scrollStart = Math.max(0, menu.selected - maxItems + 1);
+    for (let i = 0; i < maxItems; i++) {
+      const idx = scrollStart + i;
+      const item = menu.items[idx];
+      if (!item) break;
+      const isSel = idx === menu.selected;
+      const rowBg = isSel ? this.theme.selectedBg : this.theme.statusBg;
+      const rowY = y0 + 1 + i;
+      if (isSel) {
+        buf.writeText(x0, rowY, " ".repeat(boxW), { bg: rowBg });
+      }
+      const hint = item.hint ?? "";
+      const labelMax = Math.max(10, boxW - 4 - (hint ? hint.length + 2 : 0));
+      buf.writeText(
+        x0 + 2,
+        rowY,
+        item.label,
+        { fg: isSel ? this.theme.fg : this.theme.muted, bg: rowBg, bold: isSel },
+        labelMax,
+      );
+      if (hint) {
+        buf.writeText(x0 + boxW - 2 - hint.length, rowY, hint, {
+          fg: this.theme.inputAccent,
+          bg: rowBg,
+        });
+      }
+    }
   }
 
   private renderSlashMenu(
@@ -1000,6 +1309,8 @@ export class ThrydApp {
     const helpLines = [
       "thryd Keybindings (Esc to close)",
       "─────────────────────────────────────────────────────────",
+      "Top menu bar   Click bar or Alt+S (Sessions) · Alt+C (Commands)",
+      "               Alt+T (Tools) · Alt+V (View) · Alt+H (Help) · Alt+Q (Quit)",
       "j / k          Move focus down / up ({count}j supported)",
       "→ / ← (l / h)  Expand / collapse stage or step drawer",
       "J / K / ]] / [[ Jump next / previous top-level turn",
@@ -1104,6 +1415,70 @@ export class ThrydApp {
       }
       this.lastCtrlCTime = now;
       this.statusToast = "Press Ctrl+C again to quit (or :q / Ctrl+D)";
+      return;
+    }
+
+    // Global Alt+menu shortcuts work from both NORMAL and INSERT modes
+    if (ev.alt && !ev.ctrl) {
+      const k = ev.key.toLowerCase();
+      if (k === "s") {
+        this.openTopMenu("sessions");
+        return;
+      }
+      if (k === "c") {
+        this.openTopMenu("commands");
+        return;
+      }
+      if (k === "t") {
+        this.openTopMenu("tools");
+        return;
+      }
+      if (k === "v") {
+        this.openTopMenu("view");
+        return;
+      }
+      if (k === "h") {
+        this.openTopMenu("help");
+        return;
+      }
+      if (k === "q") {
+        this.openTopMenu("quit");
+        return;
+      }
+    }
+
+    // Active top-bar dropdown navigation
+    if (this.activeMenu) {
+      const menu = this.activeMenu;
+      const order: DropdownMenuId[] = ["commands", "tools", "view"];
+      if (ev.key === "escape") {
+        this.activeMenu = null;
+        return;
+      }
+      if (ev.key === "down" || ev.key === "j") {
+        menu.selected = (menu.selected + 1) % Math.max(1, menu.items.length);
+        return;
+      }
+      if (ev.key === "up" || ev.key === "k") {
+        menu.selected = (menu.selected - 1 + menu.items.length) % Math.max(1, menu.items.length);
+        return;
+      }
+      if (ev.key === "right" || ev.key === "l") {
+        const nextId = order[(order.indexOf(menu.id) + 1) % order.length]!;
+        this.openTopMenu(nextId);
+        return;
+      }
+      if (ev.key === "left" || ev.key === "h") {
+        const prevId = order[(order.indexOf(menu.id) - 1 + order.length) % order.length]!;
+        this.openTopMenu(prevId);
+        return;
+      }
+      if (ev.key === "enter") {
+        const chosen = menu.items[menu.selected];
+        this.activeMenu = null;
+        chosen?.run();
+        return;
+      }
       return;
     }
 
@@ -1222,12 +1597,40 @@ export class ThrydApp {
       return;
     }
     if (m.button === "left" && !m.release) {
+      // Top menu bar click (row y = 1)
+      if (m.y === 1) {
+        const hit = this.menuBarHitboxes.find((h) => m.x >= h.x0 && m.x <= h.x1);
+        if (hit) {
+          this.openTopMenu(hit.id);
+        }
+        return;
+      }
+      // Click inside or outside an open dropdown menu
+      if (this.activeMenu) {
+        const menu = this.activeMenu;
+        const maxItems = Math.min(menu.items.length, Math.max(2, this.height - 6), 10);
+        const scrollStart = Math.max(0, menu.selected - maxItems + 1);
+        const inBox =
+          m.x >= menu.x0 &&
+          m.x < menu.x0 + menu.boxW &&
+          m.y >= menu.y0 + 1 &&
+          m.y < menu.y0 + 1 + maxItems;
+        if (inBox) {
+          const idx = scrollStart + (m.y - (menu.y0 + 1));
+          const chosen = menu.items[idx];
+          this.activeMenu = null;
+          chosen?.run();
+        } else {
+          this.activeMenu = null;
+        }
+        return;
+      }
       // Clicking the docked bottom prompt bar enters INSERT mode
       if (!this.readOnly && this.backend && m.y === this.height - 2) {
         this.mode = "INSERT";
         return;
       }
-      const clickedRow = this.scrollTop + Math.max(0, m.y - 1);
+      const clickedRow = this.scrollTop + Math.max(0, m.y - 2);
       const row = this.cachedLayout.rows[clickedRow];
       if (row?.focusId) {
         const idx = this.cachedLayout.focusTargets.findIndex((f) => f.id === row.focusId);
