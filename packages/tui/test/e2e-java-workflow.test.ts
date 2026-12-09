@@ -79,11 +79,17 @@ bell = true
       expect(barCell?.styleKey).toContain("\x1b[48;2;20;42;56m"); // distinct deep teal inputBg
       expect(barCell?.styleKey).not.toBe(canvasCell?.styleKey);
 
-      // Verify Esc docks the prompt bar cleanly in NORMAL mode with visible quit hint
+      // Verify Esc docks the prompt bar cleanly in NORMAL mode with visible quit hint & Tab jump
       typeKeys(app, "\x1b");
       const normalText = app.renderToBuffer(96, 20).toPlainText();
-      expect(normalText).toContain("Press i or click here to type a prompt");
-      expect(normalText).toContain("[q] quit");
+      expect(normalText).toContain("Press Tab or i (or click here) to type a prompt");
+      expect(normalText).toContain("[Alt+Q] quit");
+
+      // Verify Tab cleanly toggles focus between Chat (NORMAL) and Prompt (INSERT)
+      typeKeys(app, "\t");
+      expect(app.getMode()).toBe("INSERT");
+      typeKeys(app, "\t");
+      expect(app.getMode()).toBe("NORMAL");
 
       // Verify cursor movement (←/→/Home/End/Ctrl+W) & safe Ctrl+C clearing inside INSERT mode
       typeKeys(app, "ihello wrold");
@@ -443,24 +449,33 @@ bell = true
     expect(row1).toContain("Help");
     expect(row1).toContain("Quit");
 
-    // 2. Alt+S opens Sessions Picker scoped to active backend (claude) by default; Tab toggles All CLIs!
+    // 2. Alt+S opens Sessions Picker scoped to active backend (claude); clicking header toggles All CLIs
+    //    and clicking a session row directly with the mouse switches to that session!
     typeKeys(app, "\x1bs");
     const claudeOnlyView = app.renderToBuffer(106, 24).toPlainText();
     expect(claudeOnlyView).toContain("Sessions: claude (1)");
     expect(claudeOnlyView).toContain("Refactor auth middleware");
     expect(claudeOnlyView).not.toContain("Fix Spring Boot startup");
-    typeKeys(app, "\t"); // Tab toggles to All CLIs (2)
+    const headerRowIdx = claudeOnlyView
+      .split("\n")
+      .findIndex((l) => l.includes("Sessions: claude"));
+    const headerCol = claudeOnlyView.split("\n")[headerRowIdx]!.indexOf("Sessions:") + 2;
+    typeKeys(app, `\x1b[<0;${headerCol};${headerRowIdx + 1}M`); // Click header -> toggles All CLIs!
     const allCliView = app.renderToBuffer(106, 24).toPlainText();
     expect(allCliView).toContain("Sessions: All CLIs (2)");
     expect(allCliView).toContain("Fix Spring Boot startup");
-    typeKeys(app, "\r");
+    const agyRowIdx = allCliView
+      .split("\n")
+      .findIndex((l) => l.includes("Fix Spring Boot startup"));
+    const agyCol = allCliView.split("\n")[agyRowIdx]!.indexOf("Fix Spring") + 2;
+    typeKeys(app, `\x1b[<0;${agyCol};${agyRowIdx + 1}M`); // Click agy session directly with mouse!
     await Promise.resolve();
-    expect(switchedToId).toBe("sess-claude-1");
+    expect(switchedToId).toBe("sess-agy-2");
 
-    // 3. Alt+C opens Commands dropdown showing /usage and Enter dispatches to backend
+    // 3. Alt+C opens Commands dropdown refreshed for the switched agy session, showing /usage
     typeKeys(app, "\x1bc");
     const cmdView = app.renderToBuffer(106, 24).toPlainText();
-    expect(cmdView).toContain("claude Commands");
+    expect(cmdView).toContain("agy Commands");
     expect(cmdView).toContain("/usage");
     // Move down to /usage (2nd item after /compact or locate it cleanly)
     const lines = cmdView.split("\n");
@@ -588,8 +603,12 @@ bell = true
       typeKeys(app, "\x1b[B\r"); // Down + Enter -> acceptEdits
       expect(modeChanges).toEqual(["acceptEdits"]);
 
-      // 6. Pressing 'q' in NORMAL mode quits cleanly even in a live session!
+      // 6. Bare 'q' in a live session does NOT accidentally quit — shows clear exit hint instead;
+      //    explicit '/exit' (native CLI convention) quits cleanly!
       typeKeys(app, "q");
+      expect(quitCalled).toBe(false);
+      expect(app.renderToBuffer(96, 22).toPlainText()).toContain("/exit");
+      typeKeys(app, "\t/exit\r");
       expect(quitCalled).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });

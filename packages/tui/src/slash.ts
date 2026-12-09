@@ -77,6 +77,12 @@ export const THRYD_SLASH_COMMANDS: readonly SlashCommandItem[] = [
     thrydCommand: "gc",
   },
   {
+    name: "/exit",
+    source: "thryd",
+    description: "Exit thryd and close the active session cleanly",
+    thrydCommand: "q",
+  },
+  {
     name: "/thryd-quit",
     source: "thryd",
     description: "Quit thryd cleanly",

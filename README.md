@@ -66,7 +66,7 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 | **Clickable Top Menu Bar & Multi-Session Switcher** | Top bar (`Sessions (N) │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit`) — click or press **`Alt+S/L/C/M/T/V/H/Q`** | Everyday IDE-like ergonomics in the terminal: switch past sessions across Claude Code, Pi, OpenCode, and `agy` in one window, run native commands (`/usage`, `/compact`), switch permission modes (`Ask` / `Auto-Edit` / `Plan`), and manage custom highlights without memorizing shortcuts. |
 | **Custom Watchlist Highlights & Live Rule Manager** | Click **`★ Highlights`** (`Alt+L`) to add/delete rules live inside `thryd` (saved straight to `config.toml`), or edit `[[highlights]]` directly; `]h` / `[h`, `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and you can add new rules on the fly in seconds. |
 | **Deep Regex Search & Turn Filtering** | Click **`Search`** (`Ctrl+F` or `/`), `?`, `n`/`N`, `*`, `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
-| **Visual Scrollbar, Collapsible Replies, Copy/Paste & Optional Vim Keys** | Clickable right-edge scrollbar (`▲ █ ▼`), click `[−]`/`[+]` (or `←`/`→`) to fold both tool stages AND long `@agent` responses, `Ctrl+V`/Right-Click paste, Right-Click/`Tools▾ -> Copy`, `View▾ -> Drag-Select Text`, `q` to quit; optional Vim accelerators (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one with clicks, scrollbar, arrows, `Ctrl+F`, `Ctrl+V`, and `q` — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
+| **Visual Scrollbar, Collapsible Replies, Copy/Paste & Optional Vim Keys** | Clickable right-edge scrollbar (`▲ █ ▼`), **`Tab`** switches focus cleanly between Chat & Prompt (`Ctrl+↑`/`↓` jumps turn-to-turn), click `[−]`/`[+]` (or `←`/`→`) to fold both tool stages AND long `@agent` responses, click-and-drag auto-copy, `Ctrl+V`/Right-Click paste, safe explicit exit (`Quit`, `Alt+Q`, `/exit`, `Ctrl+D`, `:q`); optional Vim accelerators (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one with clicks, `Tab`, drag-to-copy, scrollbar, arrows, `Ctrl+F`, `Ctrl+V`, and `/exit` without risking accidental single-key exits — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
 | **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
 | **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
 | **Quickfix File & Error Drawer** | `Ctrl+G` or `:copen` (`Enter` jumps to step, `o` opens file in `$EDITOR` at line) | Instead of hunting file paths and stack traces through chat history, get one Vim-style index of every file touched (`Read`/`Edit`/`Write`) and every failed command across the session. |
@@ -128,13 +128,13 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 
 | Keys | Action | Keys | Action |
 | --- | --- | --- | --- |
-| `Alt+S` / `L` / `C` / `M` | `Sessions` / `★ Highlights` / `Commands▾` / `Mode▾` | `q` / `Alt+Q` / `Ctrl+D` | Quit `thryd` cleanly |
+| `Alt+S` / `L` / `C` / `M` | `Sessions` / `★ Highlights` / `Commands▾` / `Mode▾` | `Quit` / `Alt+Q` / `/exit` / `Ctrl+D` / `:q` | Safe explicit exit (plus `q` in read-only `--view`) |
 | `Ctrl+F` · `/` / `?` / `n` / `N` | Deep regex search across prompts, replies & collapsed logs | `Ctrl+V` / Right-Click | Paste into prompt · Right-Click or `y` copies focused text |
 | `↑` / `↓` · `PageUp`/`Dn` · `j`/`k` | Move & scroll (plus clickable `▲ █ ▼` right scrollbar) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
 | `→` / `←` · `Enter` · Click `[−]` | Expand / collapse tool stages AND `@agent` replies | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
 | `]h` / `[h` | Jump next / previous highlighted step (`★`) | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
 | `zM` / `zR` · `gg` / `G` | Collapse/expand all · first/latest turn | `y` / `Y` / `\| <cmd>` | Copy reply or Markdown / pipe output to shell command |
-| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `i` / click prompt (`Esc`) | Type prompt (`/` autocomplete, `Shift+Enter`, `Ctrl+C` clear) |
+| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `Tab` / `i` / click prompt | Toggle focus cleanly between Chat & Prompt (`Ctrl+↑`/`↓` jumps turns) |
 
 ---
 
@@ -184,6 +184,11 @@ Inside `thryd`, `/` in `NORMAL` mode starts deep regex search; in `INSERT` mode 
 - **Native CLI commands & custom skills** (`/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `agy` skills, Pi templates) pass **straight through** to your coding CLI without collision.
 - **`thryd` UI & session controls** use the **`/thryd-*`** prefix (`/thryd-help`, `/thryd-theme`, `/thryd-sessions`, `/thryd-export`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit`) — or `:` Vim commands (`:help`, `:theme`, `:w`, `:q`) — and run locally without spending tokens.
 - **Host interactive setup popups** (`/login`, `/config`, `/mcp`, `/permissions`) require your CLI's own TTY — run `claude`, `pi`, `opencode`, or `agy` directly once for login/setup, and `thryd` inherits it automatically. *(With native `pi-thryd` or `opencode-thryd`, you stay in the host TUI so all host `/commands` work natively.)*
+
+**How `thryd` stays up to date as CLIs ship new commands:**
+1. **Live runtime discovery (highest priority):** When a CLI broadcasts its active command list on startup (such as Claude Code's `system/init` `slash_commands`), `thryd` populates `Commands▾` and `/` autocomplete dynamically — new built-in, plugin, and skill commands appear automatically with zero `thryd` updates needed.
+2. **Automatic workspace & user disk scan:** On launch, `thryd` scans `.claude/commands/*.md`, `~/.claude/commands/*.md`, `.opencode/commands/*.md`, `~/.config/opencode/commands/*.md`, `.agents/skills/*/SKILL.md`, and `~/.gemini/config/skills/` read-only.
+3. **Transparent passthrough:** Any `/command` you type that isn't in the `/thryd-*` namespace passes straight through to the underlying CLI — so newly shipped commands work on day one even before autocomplete metadata exists.
 
 ### Where Capabilities Differ (Standalone vs. Native Extensions)
 

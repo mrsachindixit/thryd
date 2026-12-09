@@ -220,8 +220,8 @@ export class ThrydApp {
   private followMode = true;
   private hasNewActivity = false;
   private mouseCaptureEnabled = true;
-  private lastQuitPressTime = 0;
   private lastBodyRange = { startY: 2, bodyH: 10, maxScroll: 0 };
+  private lastPickerBox = { x0: 2, y0: 3, boxW: 60, boxH: 10, scrollStart: 0 };
   private lastRenderedBuf: ScreenBuffer | null = null;
   private mouseDrag: {
     startX: number;
@@ -801,7 +801,7 @@ export class ThrydApp {
       buf.writeText(
         11,
         promptY,
-        "▸ Press i or click here to type a prompt (or / for commands)",
+        "▸ Press Tab or i (or click here) to type a prompt (or / for commands)",
         { fg: this.theme.muted, bg: this.theme.statusBg },
         width - 13,
       );
@@ -851,12 +851,12 @@ export class ThrydApp {
 
   private buildRightStatus(): string {
     if (this.mode === "INSERT") {
-      return "[Enter] send [Ctrl+V] paste [Esc] browse [Ctrl+D] quit";
+      return "[Tab] chat [Enter] send [Ctrl+V] paste [Ctrl+D] quit";
     }
     if (this.mode === "APPROVAL") return "[y] allow [a] session [n] deny [d] inspect";
     if (this.mode === "SEARCH") return "[Enter] find [Esc] cancel";
     if (this.readOnly) return "[↑↓] scroll [←→/Click] fold [Ctrl+F] search [q] quit";
-    return "[↑↓] scroll [←→/Click] fold [Ctrl+F] search [i] type [q] quit";
+    return "[↑↓] scroll [←→/Click] fold [Tab] prompt [Alt+Q] quit";
   }
 
   private getNormalizedSelection(sel: {
@@ -1465,11 +1465,13 @@ export class ThrydApp {
     );
 
     const items = this.getPickerItems();
-    const maxItems = boxH - 3;
+    const maxItems = Math.max(1, boxH - 3);
+    const scrollStart = Math.max(0, picker.selected - maxItems + 1);
+    this.lastPickerBox = { x0, y0, boxW, boxH, scrollStart };
     if (items.length === 0) {
       const emptyMsg =
         picker.kind === "sessions" && scope !== "all" && totalCount > 0
-          ? `No saved ${activeBackend} sessions yet — press Tab to view all ${totalCount} sessions`
+          ? `No saved ${activeBackend} sessions yet — click header or press Tab for all ${totalCount}`
           : "(no matching items)";
       buf.writeText(
         x0 + 2,
@@ -1479,16 +1481,17 @@ export class ThrydApp {
         boxW - 4,
       );
     }
-    for (let i = 0; i < maxItems && i < items.length; i++) {
-      const item = items[i]!;
-      const selected = i === picker.selected;
+    for (let i = 0; i < maxItems && scrollStart + i < items.length; i++) {
+      const idx = scrollStart + i;
+      const item = items[idx]!;
+      const selected = idx === picker.selected;
       buf.writeText(
         x0 + 2,
         y0 + 2 + i,
         `${selected ? ">" : " "} ${item.label}`,
         {
-          fg: selected ? this.theme.accent : this.theme.fg,
-          bg: selected ? this.theme.selectedBg : this.theme.statusBg,
+          fg: selected ? this.theme.selectionFg : this.theme.fg,
+          bg: selected ? this.theme.menuActiveBg : this.theme.menuBg,
           bold: selected,
         },
         boxW - 4,
@@ -1844,7 +1847,7 @@ export class ThrydApp {
       "Search         Click Search or press Ctrl+F (searches prompts, replies & collapsed logs)",
       "Copy & Paste   Ctrl+V or Right-Click to paste · Right-Click or Tools->Copy (y) to copy",
       "Text Select    Hold Shift+drag to select text, or View -> Mouse: Drag-Select Text",
-      "Type / Quit    Click prompt bar (or i) to type · q (browse) or Ctrl+D (input) to quit",
+      "Type / Quit    Tab or click prompt to type · Quit / Alt+Q / /exit / Ctrl+D / :q to exit",
       "── Optional Vim & Unix Power Accelerators ──────────────────",
       "j / k / J / K  Move focus ({count}j) / Jump next or previous turn",
       "]h / [h        Jump next / previous ★ highlighted step",
@@ -2157,12 +2160,32 @@ export class ThrydApp {
   private handleMouse(ev: KeyEvent): void {
     const m = ev.mouse!;
     if (m.button === "wheelUp") {
+      if (this.picker) {
+        this.picker.selected = Math.max(0, this.picker.selected - 1);
+        return;
+      }
+      if (this.drawer) {
+        this.drawer.scroll = Math.max(0, this.drawer.scroll - 3);
+        return;
+      }
       this.selection = null;
       this.followMode = false;
       this.scrollTop = Math.max(0, this.scrollTop - 3);
       return;
     }
     if (m.button === "wheelDown") {
+      if (this.picker) {
+        const len = this.getPickerItems().length;
+        this.picker.selected = Math.min(Math.max(0, len - 1), this.picker.selected + 1);
+        return;
+      }
+      if (this.drawer) {
+        this.drawer.scroll = Math.min(
+          Math.max(0, this.drawer.lines.length - 5),
+          this.drawer.scroll + 3,
+        );
+        return;
+      }
       this.selection = null;
       this.followMode = false;
       this.scrollTop = Math.min(this.lastBodyRange.maxScroll, this.scrollTop + 3);
@@ -2258,6 +2281,85 @@ export class ThrydApp {
         }
         return;
       }
+      // Click inside or outside Sessions / Turn Picker modal
+      if (this.picker) {
+        const pb = this.lastPickerBox;
+        const inBox =
+          m.x >= pb.x0 && m.x < pb.x0 + pb.boxW && m.y >= pb.y0 && m.y < pb.y0 + pb.boxH;
+        if (!inBox) {
+          this.picker = null;
+          return;
+        }
+        // Clicking the top title row toggles scope (active CLI <-> All CLIs)
+        if (m.y === pb.y0) {
+          if (this.picker.kind === "sessions") {
+            this.picker.scope = (this.picker.scope ?? "backend") === "backend" ? "all" : "backend";
+          } else {
+            this.picker.kind = "sessions";
+            this.picker.scope = "backend";
+          }
+          this.picker.selected = 0;
+          return;
+        }
+        const rowOffset = m.y - (pb.y0 + 2);
+        const items = this.getPickerItems();
+        if (rowOffset >= 0 && pb.scrollStart + rowOffset < items.length) {
+          const chosen = items[pb.scrollStart + rowOffset];
+          this.picker = null;
+          if (chosen?.turnIndex !== undefined) {
+            this.jumpToTurn(chosen.turnIndex);
+          } else if (chosen?.session && this.onSwitchSession) {
+            void this.onSwitchSession(chosen.session).then((sess) => {
+              if (sess) {
+                this.loadSession(sess);
+                this.renderIfMounted();
+              }
+            });
+          }
+        }
+        return;
+      }
+      // Click inside or outside Highlights / Help / Marks / Quickfix overlays
+      if (this.highlightsOpen && !this.highlightForm) {
+        const boxW = Math.min(this.width - 4, 76);
+        const x0 = Math.max(2, Math.floor((this.width - boxW) / 2));
+        const y0 = this.lastBodyRange.startY + 1;
+        const inBox = m.x >= x0 && m.x < x0 + boxW && m.y >= y0;
+        if (!inBox) {
+          this.highlightsOpen = false;
+          return;
+        }
+        const ruleIdx = m.y - (y0 + 4);
+        if (ruleIdx >= 0 && ruleIdx < this.config.highlights.length) {
+          this.highlightsSelected = ruleIdx;
+        }
+        return;
+      }
+      if (this.helpOpen) {
+        this.helpOpen = false;
+        return;
+      }
+      if (this.marksOpen) {
+        this.marksOpen = false;
+        return;
+      }
+      if (this.quickfixOpen) {
+        const qfH = Math.max(6, Math.floor(this.lastBodyRange.bodyH * 0.45));
+        const topY = this.lastBodyRange.startY + this.lastBodyRange.bodyH - qfH;
+        if (m.y < topY) {
+          this.quickfixOpen = false;
+          return;
+        }
+        const idx = m.y - (topY + 1);
+        const entry = this.quickfixEntries[idx];
+        if (entry) {
+          this.quickfixOpen = false;
+          this.collapsedTurns.delete(entry.turnID);
+          this.expandedSteps.add(entry.stepID);
+          this.jumpToTurn(entry.turnIndex, entry.stepID);
+        }
+        return;
+      }
       // Click inside or outside an open dropdown menu
       if (this.activeMenu) {
         this.selection = null;
@@ -2306,7 +2408,11 @@ export class ThrydApp {
         this.mode = "INSERT";
         return;
       }
-      // Inside thread body: defer click-to-expand until mouse-up so click-and-drag selects text cleanly!
+      // Inside thread body: switch focus out of INSERT so arrow/fold keys work immediately,
+      // and defer click-to-expand until mouse-up so click-and-drag selects text cleanly!
+      if (this.mode === "INSERT") {
+        this.mode = "NORMAL";
+      }
       this.selection = null;
       this.mouseDrag = { startX: m.x, startY: m.y, curX: m.x, curY: m.y, dragging: false };
     }
@@ -2478,6 +2584,22 @@ export class ThrydApp {
       }
     }
 
+    // Tab (outside slash autocomplete) smoothly switches focus back to the chat thread!
+    if (ev.key === "tab" && !hasSlashMenu) {
+      this.mode = "NORMAL";
+      this.pendingKey = "";
+      this.slashMenuSelected = 0;
+      return;
+    }
+    // PageUp in empty prompt box smoothly switches to chat and scrolls up
+    if (ev.key === "pageup" && this.inputBuffer.length === 0) {
+      this.mode = "NORMAL";
+      this.followMode = false;
+      this.scrollTop = Math.max(0, this.scrollTop - Math.max(3, this.lastBodyRange.bodyH - 2));
+      this.moveFocus(-Math.max(1, Math.floor((this.height - 4) / 3)));
+      return;
+    }
+
     if (ev.key === "enter" && (ev.shift || ev.alt)) {
       this.insertTextAtCursor("\n");
       return;
@@ -2605,6 +2727,12 @@ export class ThrydApp {
     const cmd = (parts[0] ?? "").toLowerCase();
     const arg = parts.slice(1).join(" ").trim();
     if (!cmd) return false;
+
+    // Native CLI exit commands (/exit, /quit) exit thryd cleanly without spending tokens
+    if (cmd === "exit" || cmd === "quit") {
+      this.stop();
+      return true;
+    }
 
     // Dedicated /thryd-* namespace never collides with native CLI /help, /clear, /compact, etc.
     const thrydCommandMap: Record<string, string> = {
@@ -2828,6 +2956,27 @@ export class ThrydApp {
       return;
     }
 
+    // Tab in NORMAL mode jumps cleanly into the prompt box (mirroring Tab in INSERT -> chat!)
+    if (ev.key === "tab" && !ev.ctrl && !ev.alt) {
+      if (!this.readOnly && this.backend) {
+        this.mode = "INSERT";
+      } else {
+        this.jumpRelativeTurn(1);
+      }
+      return;
+    }
+    // Ctrl+Up / Ctrl+Down quick-jump between turns/sections
+    if (ev.ctrl && ev.key === "up") {
+      this.followMode = false;
+      this.jumpRelativeTurn(-1);
+      return;
+    }
+    if (ev.ctrl && ev.key === "down") {
+      this.followMode = false;
+      this.jumpRelativeTurn(1);
+      return;
+    }
+
     // Remappable toggle key
     const toggleKey = this.getKeyBinding("toggle", "enter");
     if (ev.key === toggleKey || ev.key === "enter" || ev.key === " ") {
@@ -2950,17 +3099,13 @@ export class ThrydApp {
         );
         this.moveFocus(Math.max(1, Math.floor((this.height - 4) / 3)));
         break;
-      case "q": {
-        const hasRunning = this.getSession().turns.some((t) => t.status === "running");
-        const now = Date.now();
-        if (hasRunning && !this.readOnly && now - this.lastQuitPressTime > 2000) {
-          this.lastQuitPressTime = now;
-          this.statusToast = "Agent is still running — press q again to quit";
-        } else {
+      case "q":
+        if (this.readOnly) {
           this.stop();
+        } else {
+          this.statusToast = "To exit live session: click Quit, Alt+Q, /exit, Ctrl+D, or :q";
         }
         break;
-      }
     }
   }
 
@@ -3405,7 +3550,10 @@ export class ThrydApp {
     target.totalUsage = sess.totalUsage;
     target.totalCostUSD = sess.totalCostUSD;
     this.collapsedTurns.clear();
+    this.collapsedReplies.clear();
     this.expandedSteps.clear();
+    this.liveSlashCommands = [];
+    this.refreshSlashCatalog();
     this.initCollapseState();
   }
 
