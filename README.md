@@ -170,6 +170,14 @@ Prebuilt single-file executables for **Linux (`x64`)**, **macOS (`arm64`)**, and
 | **OpenCode** | `thryd --backend opencode` *(drives `opencode run --format json` / SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
 | **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json -p=`)* | Uses official `agy` streaming JSON + read-only brain transcripts |
 
+### What about `/slash` commands?
+
+Inside `thryd`, `/` in `NORMAL` mode starts deep regex search; in `INSERT` mode (`▸`), `/commands` are routed cleanly:
+
+- **Agent commands & custom skills** (`/compact`, `/review`, `.claude/commands/*`, `agy` skills, Pi templates) pass **straight through** to your coding CLI.
+- **UI & session commands** (`/help`, `/theme`, `/sessions`, `/resume`, `/export`, `/filter`, `/marks`, `/files`, `/gc`, `/quit`) run locally inside `thryd` (same as `:help`, `:theme`, `:w`, `:q`) without spending tokens.
+- **Host interactive setup popups** (`/login`, `/config`, `/mcp`, `/permissions`) require your CLI's own TTY — run `claude`, `pi`, `opencode`, or `agy` directly once for login/setup, and `thryd` inherits it automatically. *(With native `pi-thryd` or `opencode-thryd`, you stay in the host TUI so all host `/commands` work natively.)*
+
 ### Where Capabilities Differ (Standalone vs. Native Extensions)
 
 All four CLIs get the full collapsible conversation TUI, watchlist `★` pins, deep `/` search, quickfix drawer, per-turn git diff/undo, and redacted Markdown/HTML export when run via standalone `thryd`. Here is how the protocols and native host extensions differ:

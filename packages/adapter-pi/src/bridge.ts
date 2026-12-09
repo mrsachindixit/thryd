@@ -41,6 +41,7 @@ export class PiBridge extends EventEmitter {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
       shell: process.platform === "win32",
+      windowsHide: true,
     });
 
     this.proc.stdout.on("data", (chunk: Buffer) => {

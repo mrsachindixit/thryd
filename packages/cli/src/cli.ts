@@ -79,7 +79,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
 function isCommandOnPath(cmd: string): boolean {
   try {
     const finder = process.platform === "win32" ? "where" : "which";
-    execFileSync(finder, [cmd], { stdio: "ignore" });
+    execFileSync(finder, [cmd], { stdio: "ignore", windowsHide: true });
     return true;
   } catch {
     return false;

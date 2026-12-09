@@ -190,7 +190,19 @@ auto_expand = true
 
 ---
 
-## 5. Troubleshooting
+## 5. `/slash` Commands Inside `thryd`
+
+| Type | Examples | Behavior in `INSERT` Mode |
+| --- | --- | --- |
+| **Custom skills & prompt commands** | `/compact`, `/review`, `.claude/commands/*`, `SKILL.md` | Forwarded directly to the active coding CLI (`claude`, `agy`, `pi`, `opencode`). |
+| **`thryd` UI & session commands** | `/help`, `/theme nord`, `/sessions`, `/resume`, `/export out.md`, `/filter`, `/marks`, `/files`, `/gc`, `/quit` | Handled locally by `thryd` (zero tokens spent). |
+| **Host interactive setup popups** | `/login`, `/config`, `/mcp`, `/permissions`, `/vim` | Intercepted with a clear reminder to run the host CLI directly once (since `thryd` never handles auth/credentials). |
+
+*(In `NORMAL` mode, `/` starts Vim-style deep regex search across prompts, replies, thinking, and collapsed steps.)*
+
+---
+
+## 6. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |

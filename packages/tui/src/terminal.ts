@@ -18,7 +18,7 @@ export function copyToClipboard(text: string): void {
         : { bin: "xclip", args: ["-selection", "clipboard"] };
 
   try {
-    const child = execFile(cmd.bin, cmd.args, () => undefined);
+    const child = execFile(cmd.bin, cmd.args, { windowsHide: true }, () => undefined);
     child.stdin?.write(text);
     child.stdin?.end();
   } catch {

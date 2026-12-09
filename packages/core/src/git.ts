@@ -33,6 +33,7 @@ async function runGit(
     cwd,
     env: env ? { ...process.env, ...env } : process.env,
     maxBuffer: 20 * 1024 * 1024,
+    windowsHide: true,
   });
 }
 
