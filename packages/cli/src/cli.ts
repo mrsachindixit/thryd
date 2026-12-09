@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
 import { AgyBridge, listAgySessions, parseAgyJsonl } from "@thryd/adapter-agy";
 import { ClaudeBridge, listClaudeSessions, parseClaudeJsonl } from "@thryd/adapter-claude";
 import { OpenCodeBridge, listOpenCodeSessions, parseOpenCodeJsonl } from "@thryd/adapter-opencode";
@@ -95,7 +94,73 @@ export function detectAvailableBackends(): BackendName[] {
   return found;
 }
 
-async function resolveBackend(explicit?: BackendName): Promise<BackendName> {
+const BACKEND_LABELS: Record<BackendName, string> = {
+  claude: "Claude Code",
+  pi: "Pi Coding Agent",
+  opencode: "OpenCode",
+  agy: "Antigravity CLI",
+};
+
+/**
+ * Interactive 1-key backend chooser using raw stdin (avoids readline.close()
+ * interfering with TerminalHost raw mode on Windows ConPTY).
+ */
+async function promptBackendChoice(
+  available: readonly BackendName[],
+  defaultBackend: BackendName,
+): Promise<BackendName | null> {
+  process.stdout.write("\nthryd — Collapsible Conversation UI for AI Coding Agents\n\n");
+  process.stdout.write(`Detected ${available.length} coding CLIs on your PATH:\n`);
+  available.forEach((name, idx) => {
+    const label = BACKEND_LABELS[name].padEnd(16);
+    const defTag = name === defaultBackend ? "  <- default [Enter]" : "";
+    process.stdout.write(`  [${idx + 1}] ${name.padEnd(9)} (${label.trim()})${defTag}\n`);
+  });
+  process.stdout.write(
+    `\nPress 1-${available.length} to launch, Enter for ${defaultBackend}, or Esc/q to cancel\n`,
+  );
+  process.stdout.write("(Tip: skip this menu with `thryd --backend <name>`)\n");
+
+  return new Promise<BackendName | null>((resolve) => {
+    const wasRaw = Boolean((process.stdin as NodeJS.ReadStream & { isRaw?: boolean }).isRaw);
+    if (process.stdin.isTTY) {
+      process.stdin.setRawMode(true);
+    }
+    process.stdin.resume();
+
+    const finish = (choice: BackendName | null) => {
+      process.stdin.off("data", onData);
+      if (process.stdin.isTTY && !wasRaw) {
+        try {
+          process.stdin.setRawMode(false);
+        } catch {
+          // ignore
+        }
+      }
+      resolve(choice);
+    };
+
+    const onData = (buf: Buffer) => {
+      const ch = buf.toString("utf8");
+      if (ch === "\r" || ch === "\n") {
+        finish(defaultBackend);
+        return;
+      }
+      if (ch === "\x03" || ch === "\x1b" || ch === "q" || ch === "Q") {
+        finish(null);
+        return;
+      }
+      const num = Number.parseInt(ch, 10);
+      if (num >= 1 && num <= available.length) {
+        finish(available[num - 1]!);
+      }
+    };
+
+    process.stdin.on("data", onData);
+  });
+}
+
+export async function resolveBackend(explicit?: BackendName): Promise<BackendName | null> {
   if (explicit) {
     const st = loadState();
     st.lastBackend = explicit;
@@ -103,35 +168,37 @@ async function resolveBackend(explicit?: BackendName): Promise<BackendName> {
     return explicit;
   }
   const available = detectAvailableBackends();
+  if (available.length === 0) {
+    process.stderr.write(
+      [
+        "thryd: no supported coding CLI found on your PATH.",
+        "Supported CLIs: claude (Claude Code), pi (Pi Coding Agent), opencode (OpenCode), agy (Antigravity CLI).",
+        "",
+        "Install one of them first, or preview thryd offline with any transcript:",
+        "  thryd --view <session.jsonl>",
+        "",
+      ].join("\n"),
+    );
+    return null;
+  }
   const st = loadState();
   if (available.length === 1) {
     st.lastBackend = available[0];
     saveState(st);
     return available[0]!;
   }
-  if (available.length > 1) {
-    if (st.lastBackend && available.includes(st.lastBackend)) {
-      return st.lastBackend;
-    }
-    if (process.stdin.isTTY) {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const answer = await new Promise<string>((resolve) => {
-        rl.question(
-          `Detected backends (${available.join(", ")}). Choose default [${available[0]}]: `,
-          (ans) => {
-            rl.close();
-            resolve(ans.trim());
-          },
-        );
-      });
-      const chosen = available.find((b) => b === answer) ?? available[0]!;
-      st.lastBackend = chosen;
-      saveState(st);
-      return chosen;
-    }
-    return available[0]!;
+
+  const defaultBackend =
+    st.lastBackend && available.includes(st.lastBackend) ? st.lastBackend : available[0]!;
+
+  if (process.stdin.isTTY && process.stdout.isTTY) {
+    const chosen = await promptBackendChoice(available, defaultBackend);
+    if (!chosen) return null;
+    st.lastBackend = chosen;
+    saveState(st);
+    return chosen;
   }
-  return "claude";
+  return defaultBackend;
 }
 
 function readTranscriptFile(pathOrDash: string): string {
@@ -295,6 +362,9 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
   // Live session
   const backendName = await resolveBackend(args.backend);
+  if (!backendName) {
+    return detectAvailableBackends().length === 0 ? 1 : 0;
+  }
   let initialSession: ThreadSession | undefined;
   if (args.resume) {
     const match = availableSessions.find(

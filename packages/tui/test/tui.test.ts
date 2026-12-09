@@ -410,7 +410,8 @@ describe("@thryd/tui", () => {
     });
     expect(emptyLive.getMode()).toBe("INSERT");
     const welcome = emptyLive.renderToBuffer(90, 16).toPlainText();
-    expect(welcome).toContain("Type your prompt below and press Enter");
+    expect(welcome).toContain("driving claude CLI underneath");
+    expect(welcome).toContain("highlighted INSERT bar");
 
     const app = loadSampleApp();
     app.renderToBuffer(80, 24);

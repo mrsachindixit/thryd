@@ -658,7 +658,7 @@ export class ThrydApp {
         ]
       : [
           {
-            text: `thryd — connected to ${session.backend}${session.cwd ? ` · ${session.cwd}` : ""}`,
+            text: `thryd — driving ${session.backend} CLI underneath${session.cwd ? ` · ${session.cwd}` : ""}`,
             fg: this.theme.accent,
             bold: true,
           },
@@ -667,13 +667,17 @@ export class ThrydApp {
             text: this.readOnly
               ? "Transcript has no turns yet."
               : this.mode === "INSERT"
-                ? "Type your prompt below and press Enter to start. (Press Esc for NORMAL mode)"
+                ? "Type your prompt in the highlighted INSERT bar below and press Enter. (Esc: NORMAL)"
                 : "Press i to type your first prompt, or Ctrl+P then Tab to open a past session.",
             fg: this.theme.fg,
           },
           { text: "", fg: this.theme.fg },
           {
-            text: "Quick controls:  j/k move · →/← or Enter expand/collapse · ]h/[h highlights · / search · F1 help · :q quit",
+            text: "Controls:  j/k move · →/← or Enter expand/collapse · ]h/[h highlights · / search · F1 help · :q quit",
+            fg: this.theme.muted,
+          },
+          {
+            text: "Switch CLI anytime:  thryd --backend claude | pi | opencode | agy",
             fg: this.theme.muted,
           },
         ];
