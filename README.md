@@ -31,14 +31,25 @@ Not everything in that stream matters equally. **Humans think in steps and stage
 
 ---
 
-## 🔌 Available for 4 Mainstream Coding CLIs
+## 🔌 How You Run It (Install Once, Drive Any of 4 Coding CLIs)
 
-`thryd` works across four popular terminal coding agents today:
+**The mental model is simple:** you install **`thryd` once**, and then launch **`thryd`** *instead of* running `claude`, `pi`, `opencode`, or `agy` directly. Pass `--backend <cli>` (or omit it to auto-detect) and `thryd` spawns your already-installed coding CLI underneath:
 
-- **Standalone Modal TUI (`thryd`)** — works out of the box with **Claude Code**, **Pi Coding Agent**, **OpenCode**, and **Antigravity CLI (`agy`)** by driving each tool's native headless streaming protocol.
-- **Native Host Extensions** — if you prefer staying inside Pi or OpenCode's own interface, install **`pi-thryd`** (`pi install npm:pi-thryd`) or **`opencode-thryd`** (`npm install opencode-thryd`).
-- **One Shared Core (`@thryd/core`)** — all four standalone adapters and both native extensions share the exact same turn grouping, watchlist rules, deep search index, quickfix builder, and redacted exporters.
-- **How Claude Code (and `agy`) differ:** Pi and OpenCode expose native TypeScript plugin/extension APIs inside their own TUIs, whereas Claude Code and `agy` do not expose a TUI rendering plugin API — so `thryd` drives them via their official bidirectional `stream-json` modes (and reads their native transcripts read-only). **Claude Code** additionally exposes the richest headless control protocol today, giving `thryd` full inline bidirectional permission approval cards (`control_request` / `control_response`) and nested subagent (`Task` tool) step trees.
+```bash
+# 1. Install thryd once (or run without installing via `npx thryd`)
+npm install -g thryd
+
+# 2. Launch thryd with the coding CLI you already use underneath
+thryd                        # auto-detects claude / pi / opencode / agy on PATH
+thryd --backend claude       # drives your installed Claude Code CLI
+thryd --backend pi           # drives your installed Pi Coding Agent CLI
+thryd --backend opencode     # drives your installed OpenCode CLI
+thryd --backend agy          # drives your installed Antigravity CLI (agy)
+```
+
+- **Optional Native Extensions (Pi & OpenCode):** If you prefer staying inside Pi or OpenCode's own TUI instead of launching `thryd`, you can install **`pi-thryd`** (`pi install npm:pi-thryd`) or **`opencode-thryd`** (`npm install opencode-thryd`) directly into those tools.
+- **One Shared Core (`@thryd/core`):** All four standalone adapters and both native extensions share the exact same turn grouping, watchlist rules, deep search index, quickfix builder, and redacted exporters.
+- **Why Claude Code (and `agy`) use standalone `thryd`:** Pi and OpenCode expose native TypeScript plugin APIs inside their own TUIs, whereas Claude Code and `agy` do not expose a TUI rendering plugin API — so `thryd` drives them via their official bidirectional `stream-json` modes (and reads their native transcripts read-only). **Claude Code** additionally exposes the richest headless control protocol today, giving `thryd` full inline bidirectional permission approval cards (`control_request` / `control_response`) and nested subagent (`Task` tool) step trees.
 
 <p align="center">
   <img src="./docs/assets/backends-showcase.svg" alt="thryd running on Claude Code, Pi Coding Agent, OpenCode, and Antigravity CLI (agy)" width="100%" />
@@ -146,29 +157,23 @@ npx thryd --view fixtures/sample-session.jsonl --export thread.html --redact
 
 ---
 
-## 🚀 Install & Enable in Your Coding CLI
+## 🚀 Install & Run with Your Coding CLI
 
-### Install
+**Step 1 — Install `thryd` once** (requires Node.js >= 20, or grab a standalone binary from [GitHub Releases](https://github.com/mrsachindixit/thryd/releases)):
 
 ```bash
-# Run immediately with npx (Node.js >= 20)
-npx thryd
-
-# Or install globally
-npm install -g thryd
+npm install -g thryd        # global install (or run directly via `npx thryd`)
 ```
 
-Prebuilt single-file executables for **Linux (`x64`)**, **macOS (`arm64`)**, and **Windows (`x64`)** are published on [GitHub Releases](https://github.com/mrsachindixit/thryd/releases).
+**Step 2 — Launch `thryd` with `--backend` to drive your existing CLI underneath:**
 
-### Enable per Coding CLI
-
-| Coding CLI | Launch Standalone `thryd` TUI | Optional Native Host Extension |
+| Coding CLI You Already Have | Run `thryd` Around It | Optional Native Extension (Stay in Host TUI) |
 | --- | --- | --- |
 | **Auto-detect** | `thryd` *(checks `PATH` for `claude`, `pi`, `opencode`, `agy` and remembers your choice)* | — |
-| **Claude Code** | `thryd --backend claude` *(or `thryd --backend claude --resume <id>`)* | Uses official `claude -p --output-format stream-json` |
+| **Claude Code** | `thryd --backend claude` *(or `thryd --backend claude --resume <id>`)* | Standalone only *(uses `claude -p --output-format stream-json`)* |
 | **Pi Coding Agent** | `thryd --backend pi` *(drives `pi --mode rpc`)* | `pi install npm:pi-thryd` (`/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`) |
 | **OpenCode** | `thryd --backend opencode` *(drives `opencode run --format json` / SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
-| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json -p=`)* | Uses official `agy` streaming JSON + read-only brain transcripts |
+| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json -p=`)* | Standalone only *(uses `agy` streaming JSON + read-only brain transcripts)* |
 
 ### What about `/slash` commands?
 
