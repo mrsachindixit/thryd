@@ -55,7 +55,7 @@ export class ClaudeBridge extends EventEmitter {
     this.proc = spawn(bin, args, {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      shell: process.platform === "win32",
+      shell: false,
     });
 
     const rl = createInterface({ input: this.proc.stdout, crlfDelay: Number.POSITIVE_INFINITY });

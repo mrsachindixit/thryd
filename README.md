@@ -54,7 +54,7 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 | --- | --- | --- |
 | **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `auto_expand = true`, `color`, `bell = true`); `]h` / `[h` (next/prev highlight), `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and `]h`/`[h` jumps straight from highlight to highlight. |
 | **Deep Regex Search & Turn Filtering** | `/` (forward), `?` (backward), `n` / `N` (next/prev), `*` (word under cursor), `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
-| **Modal Vim & `mutt` Keyboard Ergonomics** | `j`/`k` (`{count}j`), `J`/`K` or `]`/`[`, `Enter`/`Space`/`za`, `zM`/`zR`, `gg`/`G`, `Ctrl+D`/`Ctrl+U`, mouse click/scroll, `i`/`a` (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`) | Instead of fighting awkward scrollbars or re-typing long prompts inline, navigate huge 1,000-turn sessions from the home row, fold/unfold stages instantly, or compose multi-line prompts in `$EDITOR`. |
+| **Modal Vim & `mutt` Keyboard Ergonomics** | `j`/`k` (`{count}j`), `→`/`←` (`l`/`h`) or `Enter`/`Space`/`za`, `J`/`K` or `]]`/`[[`, `zM`/`zR`, `gg`/`G`, `Ctrl+D`/`Ctrl+U`, mouse click/scroll, `i`/`a` (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`) | Instead of fighting awkward scrollbars or re-typing long prompts inline, navigate huge 1,000-turn sessions from the home row, expand/collapse stages with arrow keys or Vim keys, or compose multi-line prompts in `$EDITOR`. |
 | **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
 | **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
 | **Quickfix File & Error Drawer** | `Ctrl+G` or `:copen` (`Enter` jumps to step, `o` opens file in `$EDITOR` at line) | Instead of hunting file paths and stack traces through chat history, get one Vim-style index of every file touched (`Read`/`Edit`/`Write`) and every failed command across the session. |
@@ -117,7 +117,7 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 | `j` / `k` / `↑` / `↓` | Move focus (`{count}j` supported) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
 | `J` / `K` / `]]` / `[[` | Next / previous top-level turn | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
 | `]h` / `[h` | Jump next / previous highlighted step (`★`) | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
-| `Enter` / `Space` / `za` | Fold/unfold stage or inspect step/pin drawer | `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks`) |
+| `→` / `←` · `l` / `h` · `Enter` | Expand / collapse stage or inspect step/pin drawer | `m{a-z}` / `'{a-z}` | Set / jump to persistent Vim mark (`:marks`) |
 | `zM` / `zR` | Collapse all / expand all stages | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
 | `gg` / `G` | Jump to first / latest turn (resumes follow) | `i` / `a` (`Esc`) | Enter `INSERT` mode (`Shift+Enter` newline, `Ctrl+X Ctrl+E` `$EDITOR`) |
 | `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `:` / `F1` / `Ctrl+C` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help / Interrupt |
@@ -168,7 +168,7 @@ Prebuilt single-file executables for **Linux (`x64`)**, **macOS (`arm64`)**, and
 | **Claude Code** | `thryd --backend claude` *(or `thryd --backend claude --resume <id>`)* | Uses official `claude -p --output-format stream-json` |
 | **Pi Coding Agent** | `thryd --backend pi` *(drives `pi --mode rpc`)* | `pi install npm:pi-thryd` (`/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`) |
 | **OpenCode** | `thryd --backend opencode` *(drives `opencode run --format json` / SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
-| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy -p --input-format stream-json --output-format stream-json`)* | Uses official `agy` streaming JSON + read-only brain transcripts |
+| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json -p=`)* | Uses official `agy` streaming JSON + read-only brain transcripts |
 
 ### Where Capabilities Differ (Standalone vs. Native Extensions)
 

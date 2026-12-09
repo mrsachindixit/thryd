@@ -238,6 +238,11 @@ export class ThrydApp {
     } else {
       this.grouper = new TurnGrouper();
     }
+
+    // Start live empty sessions directly in INSERT mode so the prompt bar is ready immediately
+    if (!this.readOnly && this.backend && this.getSession().turns.length === 0) {
+      this.mode = "INSERT";
+    }
   }
 
   getSession(): ThreadSession {
@@ -519,6 +524,10 @@ export class ThrydApp {
       buf.setCell(width - 1, screenY, this.glyphs.vert, { fg: this.theme.border });
     }
 
+    if (allVisibleTurns.length === 0) {
+      this.renderEmptyWelcome(buf, headerRows, bodyHeight, width);
+    }
+
     // Optional overlay / drawer rendering inside body
     if (this.drawer) {
       this.renderDrawer(buf, headerRows, bodyHeight, width);
@@ -599,8 +608,53 @@ export class ThrydApp {
   private buildRightStatus(): string {
     if (this.mode === "INSERT") return "[Enter] send [Shift+Enter] newline [Esc] normal";
     if (this.mode === "APPROVAL") return "[y] allow [a] session [n] deny [d] inspect";
-    if (this.readOnly) return "[j/k] move [Enter] fold [/] search [q] quit";
-    return "[j/k] move [Enter] fold [i] reply [?] help";
+    if (this.readOnly) return "[j/k] move [→/←/Enter] fold [/] search [q] quit";
+    return "[j/k] move [→/←/Enter] fold [i] reply [F1] help";
+  }
+
+  private renderEmptyWelcome(
+    buf: ScreenBuffer,
+    startY: number,
+    bodyH: number,
+    width: number,
+  ): void {
+    const session = this.getSession();
+    const lines: Array<{ text: string; fg: string; bold?: boolean }> = this.filterQuery
+      ? [
+          {
+            text: `No turns match filter "${this.filterQuery}".`,
+            fg: this.theme.warning,
+            bold: true,
+          },
+          { text: "Run :filter (with no argument) to clear the filter.", fg: this.theme.muted },
+        ]
+      : [
+          {
+            text: `thryd — connected to ${session.backend}${session.cwd ? ` · ${session.cwd}` : ""}`,
+            fg: this.theme.accent,
+            bold: true,
+          },
+          { text: "", fg: this.theme.fg },
+          {
+            text: this.readOnly
+              ? "Transcript has no turns yet."
+              : this.mode === "INSERT"
+                ? "Type your prompt below and press Enter to start. (Press Esc for NORMAL mode)"
+                : "Press i to type your first prompt, or Ctrl+P then Tab to open a past session.",
+            fg: this.theme.fg,
+          },
+          { text: "", fg: this.theme.fg },
+          {
+            text: "Quick controls:  j/k move · →/← or Enter expand/collapse · ]h/[h highlights · / search · F1 help · :q quit",
+            fg: this.theme.muted,
+          },
+        ];
+
+    const topY = startY + Math.max(1, Math.floor((bodyH - lines.length) / 3));
+    for (let i = 0; i < lines.length && topY + i < startY + bodyH; i++) {
+      const item = lines[i]!;
+      buf.writeText(4, topY + i, item.text, { fg: item.fg, bold: item.bold }, width - 8);
+    }
   }
 
   private renderDrawer(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
@@ -783,6 +837,7 @@ export class ThrydApp {
       "thryd Keybindings (Esc to close)",
       "─────────────────────────────────────────────────────────",
       "j / k          Move focus down / up ({count}j supported)",
+      "→ / ← (l / h)  Expand / collapse stage or step drawer",
       "J / K / ]] / [[ Jump next / previous top-level turn",
       "]h / [h        Jump next / previous highlighted step (★)",
       "Enter / Space  Toggle stage or inspect step/pin drawer",
@@ -1379,6 +1434,16 @@ export class ThrydApp {
         this.followMode = false;
         this.moveFocus(-count);
         break;
+      case "right":
+      case "l":
+        this.followMode = false;
+        this.expandFocused();
+        break;
+      case "left":
+      case "h":
+        this.followMode = false;
+        this.collapseFocused();
+        break;
       case "J":
         this.followMode = false;
         this.jumpRelativeTurn(1);
@@ -1548,6 +1613,65 @@ export class ThrydApp {
       } else {
         this.expandedSteps.add(step.id);
       }
+    }
+  }
+
+  private expandFocused(): void {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    if (!target) return;
+    const turn = this.getSession().turns[target.turnIndex];
+    if (!turn) return;
+
+    if (target.kind === "subthread" || target.kind === "turn") {
+      if (this.collapsedTurns.has(turn.id)) {
+        this.collapsedTurns.delete(turn.id);
+        this.manuallyExpandedTurnIDs.add(turn.id);
+        this.manuallyCollapsedTurnIDs.delete(turn.id);
+      }
+      return;
+    }
+
+    if ((target.kind === "step" || target.kind === "pinned") && target.stepID) {
+      const step = findStepById(turn.steps, target.stepID);
+      if (!step) return;
+      if (target.kind === "pinned") {
+        this.drawer = {
+          title: step.title,
+          lines: formatStepDetailLines(step, this.theme),
+          scroll: 0,
+        };
+      } else {
+        this.expandedSteps.add(step.id);
+      }
+    }
+  }
+
+  private collapseFocused(): void {
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    if (!target) return;
+    const turn = this.getSession().turns[target.turnIndex];
+    if (!turn) return;
+
+    if (target.kind === "step" && target.stepID) {
+      if (this.expandedSteps.has(target.stepID)) {
+        this.expandedSteps.delete(target.stepID);
+        return;
+      }
+      // Collapse parent stage and move focus to its [+] subthread bar
+      this.collapsedTurns.add(turn.id);
+      this.manuallyExpandedTurnIDs.delete(turn.id);
+      this.manuallyCollapsedTurnIDs.add(turn.id);
+      const subIdx = this.cachedLayout.focusTargets.findIndex(
+        (f) => f.turnIndex === target.turnIndex && f.kind === "subthread",
+      );
+      if (subIdx !== -1) this.focusedIdx = subIdx;
+      return;
+    }
+
+    if (target.kind === "subthread" || target.kind === "turn") {
+      this.collapsedTurns.add(turn.id);
+      this.manuallyExpandedTurnIDs.delete(turn.id);
+      this.manuallyCollapsedTurnIDs.add(turn.id);
     }
   }
 

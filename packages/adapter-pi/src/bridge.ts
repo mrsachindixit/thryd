@@ -65,7 +65,17 @@ export class PiBridge extends EventEmitter {
 
     let stderr = "";
     this.proc.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
+      const text = chunk.toString("utf8");
+      stderr += text;
+      const firstLine = text.trim().split(/\r?\n/)[0]?.trim();
+      if (firstLine && /warning|error|no models|unauthorized|login/i.test(firstLine)) {
+        this.emit("event", {
+          type: "Error",
+          turnID: this.state.currentTurnID ?? undefined,
+          message: `pi: ${firstLine}`,
+          fatal: false,
+        } satisfies AgentEvent);
+      }
     });
 
     this.proc.on("error", (err) => {

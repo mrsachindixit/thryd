@@ -185,7 +185,7 @@ auto_expand = true
 - **Native plugin (`npm install opencode-thryd`):** Hooks into `chat.message`, `message.updated`, `session.idle`, `session.error`, `tool.execute.before`, and `tool.execute.after`, exposing `formatThreadSummary()`, `formatPinnedSummary()`, `getQuickfixList()`, `search(query)`, and `exportSession("markdown" | "html", redact)`.
 
 ### Antigravity CLI (`@thryd/adapter-agy`)
-- **Standalone (`thryd --backend agy`):** Drives `agy -p --input-format stream-json --output-format stream-json` with `--resume`, `--model`, `--mode`, and `--effort`.
+- **Standalone (`thryd --backend agy`):** Drives `agy --input-format=stream-json --output-format=stream-json -p=` with `--resume`, `--model`, `--mode`, and `--effort`.
 - **Sessions:** Reads `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` read-only (`AGY_BRAIN_DIR` override supported), stripping internal metadata wrappers and mapping `read_file`, `edit_file`, `write_file`, `run_command`, `search_web`, and `invoke_subagent` cleanly.
 
 ---

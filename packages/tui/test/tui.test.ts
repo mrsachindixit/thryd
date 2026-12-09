@@ -397,4 +397,31 @@ describe("@thryd/tui", () => {
     const afterPrev = app.renderToBuffer(90, 26).toPlainText();
     expect(afterPrev).toContain("Highlight 1/2");
   });
+
+  it("supports right/left arrows (and l/h) to expand/collapse and auto-enters INSERT on empty live sessions", () => {
+    const emptyLive = new ThrydApp({
+      noColor: true,
+      backend: {
+        sendPrompt: () => undefined,
+        interrupt: () => undefined,
+        close: () => undefined,
+      },
+      nowMs: FIXED_NOW,
+    });
+    expect(emptyLive.getMode()).toBe("INSERT");
+    const welcome = emptyLive.renderToBuffer(90, 16).toPlainText();
+    expect(welcome).toContain("Type your prompt below and press Enter");
+
+    const app = loadSampleApp();
+    app.renderToBuffer(80, 24);
+    // Move to [+] subthread and expand with Right arrow
+    app.handleKey({ key: "j", ctrl: false, alt: false, shift: false, raw: "j" });
+    app.handleKey({ key: "right", ctrl: false, alt: false, shift: false, raw: "\x1b[C" });
+    expect(app.renderToBuffer(80, 24).toPlainText()).toContain("[-] 4 steps");
+
+    // Move onto a child step and press Left arrow to collapse parent stage cleanly
+    app.handleKey({ key: "j", ctrl: false, alt: false, shift: false, raw: "j" });
+    app.handleKey({ key: "left", ctrl: false, alt: false, shift: false, raw: "\x1b[D" });
+    expect(app.renderToBuffer(80, 24).toPlainText()).toContain("[+] 4 steps");
+  });
 });

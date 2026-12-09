@@ -21,4 +21,4 @@
 │     Fixed the race condition by adding an in-flight `refreshPromise` lock    │
 │     in `refreshAccessToken()`. Concurrent 401 responses now await the same   │
 ├──────────────────────────────────────────────────────────────────────────────┤
-└ NORMAL | Match 1/2               [j/k] move [Enter] fold [/] search [q] quit ┘
+└ NORMAL | Match 1/2           [j/k] move [→/←/Enter] fold [/] search [q] quit ┘

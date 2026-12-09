@@ -146,6 +146,13 @@ export function parseAgyRecord(raw: unknown, state: AgyParserState): AgentEvent[
 
   // stream-json init / system record
   if (type === "init" || (type === "system" && asString(obj.subtype) === "init")) {
+    const initObj = asRecord(obj.init);
+    if (typeof initObj?.cwd === "string" && initObj.cwd) {
+      state.cwd = initObj.cwd;
+    }
+    if (typeof initObj?.model === "string" && initObj.model) {
+      state.model = initObj.model;
+    }
     state.emittedSessionStart = true;
     events.push({
       type: "SessionStarted",

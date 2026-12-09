@@ -38,18 +38,18 @@ export class AgyBridge extends EventEmitter {
 
   start(): void {
     const bin = this.options.agyBin ?? "agy";
-    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json"];
+    const args = ["--input-format=stream-json", "--output-format=stream-json", "-p="];
     if (this.options.resumeSessionID) {
-      args.push("--resume", this.options.resumeSessionID);
+      args.push(`--resume=${this.options.resumeSessionID}`);
     }
     if (this.options.model) {
-      args.push("--model", this.options.model);
+      args.push(`--model=${this.options.model}`);
     }
     if (this.options.mode) {
-      args.push("--mode", this.options.mode);
+      args.push(`--mode=${this.options.mode}`);
     }
     if (this.options.effort) {
-      args.push("--effort", this.options.effort);
+      args.push(`--effort=${this.options.effort}`);
     }
     if (this.options.extraArgs) {
       args.push(...this.options.extraArgs);
@@ -58,7 +58,7 @@ export class AgyBridge extends EventEmitter {
     this.proc = spawn(bin, args, {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      shell: process.platform === "win32",
+      shell: false,
     });
 
     const rl = createInterface({ input: this.proc.stdout, crlfDelay: Number.POSITIVE_INFINITY });
@@ -114,7 +114,7 @@ export class AgyBridge extends EventEmitter {
     } satisfies AgentEvent);
 
     const payload = JSON.stringify({
-      type: "user",
+      event: "user",
       message: {
         role: "user",
         content: text,

@@ -70,7 +70,9 @@ export class OpenCodeBridge extends EventEmitter {
     if (this.options.extraArgs) {
       args.push(...this.options.extraArgs);
     }
-    args.push(text);
+    // On Windows with shell: true, quote multi-word prompts so cmd.exe doesn't split on spaces
+    const promptArg = process.platform === "win32" ? `"${text.replace(/"/g, '\\"')}"` : text;
+    args.push(promptArg);
 
     this.proc = spawn(bin, args, {
       cwd: this.options.cwd,
