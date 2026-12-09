@@ -172,6 +172,64 @@ const COMMANDS = [
   "help",
 ];
 
+interface WrappedPromptLine {
+  text: string;
+  startOffset: number;
+  endOffset: number;
+}
+
+function wrapPromptBuffer(buf: string, maxCols: number): WrappedPromptLine[] {
+  const width = Math.max(8, maxCols);
+  const lines: WrappedPromptLine[] = [];
+  let offset = 0;
+  const paragraphs = buf.split("\n");
+  for (let p = 0; p < paragraphs.length; p++) {
+    const para = paragraphs[p]!;
+    if (para.length === 0) {
+      lines.push({ text: "", startOffset: offset, endOffset: offset });
+    } else {
+      let i = 0;
+      while (i < para.length) {
+        let end = Math.min(para.length, i + width);
+        if (end < para.length) {
+          const lastSpace = para.lastIndexOf(" ", end);
+          if (lastSpace > i + Math.floor(width * 0.3)) {
+            end = lastSpace + 1;
+          }
+        }
+        lines.push({
+          text: para.slice(i, end),
+          startOffset: offset + i,
+          endOffset: offset + end,
+        });
+        i = end;
+      }
+    }
+    offset += para.length + 1;
+  }
+  return lines.length > 0 ? lines : [{ text: "", startOffset: 0, endOffset: 0 }];
+}
+
+function findCursorInWrappedPrompt(
+  lines: readonly WrappedPromptLine[],
+  cursor: number,
+): { row: number; col: number } {
+  for (let r = 0; r < lines.length; r++) {
+    const line = lines[r]!;
+    const isLast = r === lines.length - 1;
+    const nextLine = lines[r + 1];
+    // Cursor belongs on this line if inside [start, end), or at end when next line starts after a newline
+    if (
+      (cursor >= line.startOffset && cursor < line.endOffset) ||
+      (cursor === line.endOffset && (isLast || (nextLine && nextLine.startOffset > line.endOffset)))
+    ) {
+      return { row: r, col: cursor - line.startOffset };
+    }
+  }
+  const last = lines[lines.length - 1]!;
+  return { row: Math.max(0, lines.length - 1), col: last.text.length };
+}
+
 function formatTokens(n: number): string {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
   return String(n);
@@ -221,6 +279,7 @@ export class ThrydApp {
   private hasNewActivity = false;
   private mouseCaptureEnabled = true;
   private lastBodyRange = { startY: 2, bodyH: 10, maxScroll: 0 };
+  private lastPromptRows = 1;
   private lastPickerBox = { x0: 2, y0: 3, boxW: 60, boxH: 10, scrollStart: 0 };
   private lastRenderedBuf: ScreenBuffer | null = null;
   private mouseDrag: {
@@ -575,7 +634,21 @@ export class ThrydApp {
 
     const headerRows = 2;
     const showDockedPrompt = !this.readOnly && Boolean(this.backend);
-    const footerRows = this.mode === "INSERT" || showDockedPrompt ? 3 : 2;
+    const promptTextX = 13; // 2 + " INSERT " (8) + 1 + "▸ " (2)
+    const promptAvailCols = Math.max(8, width - promptTextX - 2);
+    const wrappedPrompt =
+      this.mode === "INSERT" && this.inputBuffer.length > 0
+        ? wrapPromptBuffer(this.inputBuffer, promptAvailCols)
+        : [{ text: "", startOffset: 0, endOffset: 0 }];
+    const maxPromptRows = Math.min(6, Math.max(1, height - headerRows - 6));
+    const promptRows =
+      this.mode === "INSERT"
+        ? Math.min(maxPromptRows, Math.max(1, wrappedPrompt.length))
+        : showDockedPrompt
+          ? 1
+          : 0;
+    this.lastPromptRows = promptRows;
+    const footerRows = promptRows + 2;
     const bodyHeight = Math.max(3, height - headerRows - footerRows);
 
     // Keep focused item in viewport when followMode is off, or scroll to bottom when followMode is on
@@ -725,70 +798,98 @@ export class ThrydApp {
     );
 
     if (this.mode === "INSERT") {
-      const promptY = height - 2;
-      buf.fillRow(promptY, " ", { bg: this.theme.inputBg });
-      buf.setCell(0, promptY, this.glyphs.vert, { fg: this.theme.inputAccent, bold: true });
+      const promptStartY = sepY + 1;
       const pill = " INSERT ";
-      buf.writeText(2, promptY, pill, { fg: this.theme.inputAccent, inverse: true, bold: true });
       const prefixX = 2 + pill.length + 1;
-      buf.writeText(prefixX, promptY, "▸ ", {
-        fg: this.theme.inputAccent,
-        bg: this.theme.inputBg,
-        bold: true,
-      });
       const textX = prefixX + 2;
-      const avail = Math.max(4, width - textX - 2);
-      if (this.inputBuffer.length === 0) {
-        buf.writeText(
-          textX,
-          promptY,
-          "█ Type a prompt, or / for commands  (Esc: NORMAL · Ctrl+D: quit)",
-          { fg: this.theme.muted, bg: this.theme.inputBg },
-          avail,
-        );
-      } else {
-        const clamped = Math.max(0, Math.min(this.inputCursor, this.inputBuffer.length));
-        const before = this.inputBuffer.slice(0, clamped);
-        const after = this.inputBuffer.slice(clamped);
-        const beforeLines = before.split("\n");
-        const curLineBefore = beforeLines[beforeLines.length - 1] ?? "";
-        const afterLine = after.split("\n")[0] ?? "";
-        const lineCount = this.inputBuffer.split("\n").length;
-        const lineTag = lineCount > 1 ? `[L${beforeLines.length}/${lineCount}] ` : "";
-        const cursorChar = afterLine.length > 0 ? afterLine[0]! : " ";
-        const restAfter = afterLine.length > 0 ? afterLine.slice(1) : "";
-        const headText = `${lineTag}${curLineBefore}`;
-        const visibleHead =
-          headText.length > avail - 2 ? headText.slice(headText.length - (avail - 2)) : headText;
-        buf.writeText(
-          textX,
-          promptY,
-          visibleHead,
-          { fg: this.theme.inputFg, bg: this.theme.inputBg, bold: true },
-          avail,
-        );
-        const cursorX = textX + visibleHead.length;
-        if (cursorX < width - 2) {
-          buf.writeText(cursorX, promptY, cursorChar === " " ? "█" : cursorChar, {
-            fg: cursorChar === " " ? this.theme.inputAccent : this.theme.inputBg,
-            bg: cursorChar === " " ? this.theme.inputBg : this.theme.inputAccent,
+      const avail = promptAvailCols;
+
+      const clamped = Math.max(0, Math.min(this.inputCursor, this.inputBuffer.length));
+      const cursorPos = findCursorInWrappedPrompt(wrappedPrompt, clamped);
+      const scrollStart = Math.max(
+        0,
+        Math.min(cursorPos.row - promptRows + 1, Math.max(0, wrappedPrompt.length - promptRows)),
+      );
+
+      for (let r = 0; r < promptRows; r++) {
+        const rowY = promptStartY + r;
+        buf.fillRow(rowY, " ", { bg: this.theme.inputBg });
+        buf.setCell(0, rowY, this.glyphs.vert, { fg: this.theme.inputAccent, bold: true });
+        buf.setCell(width - 1, rowY, this.glyphs.vert, { fg: this.theme.inputAccent, bold: true });
+
+        if (r === 0) {
+          buf.writeText(2, rowY, pill, { fg: this.theme.inputAccent, inverse: true, bold: true });
+          buf.writeText(prefixX, rowY, "▸ ", {
+            fg: this.theme.inputAccent,
+            bg: this.theme.inputBg,
             bold: true,
           });
+        } else if (r === promptRows - 1 && wrappedPrompt.length > promptRows) {
+          const lineBadge = `L${cursorPos.row + 1}/${wrappedPrompt.length}`;
+          buf.writeText(2, rowY, lineBadge.slice(0, pill.length), {
+            fg: this.theme.muted,
+            bg: this.theme.inputBg,
+          });
         }
-        if (restAfter && cursorX + 1 < width - 2) {
+
+        if (this.inputBuffer.length === 0) {
+          if (r === 0) {
+            buf.writeText(
+              textX,
+              rowY,
+              "█ Type a prompt, or / for commands  (Esc/Tab: browse · /q: quit)",
+              { fg: this.theme.muted, bg: this.theme.inputBg },
+              avail,
+            );
+          }
+          continue;
+        }
+
+        const lineIdx = scrollStart + r;
+        const line = wrappedPrompt[lineIdx];
+        if (!line) continue;
+
+        if (lineIdx === cursorPos.row) {
+          const beforeText = line.text.slice(0, cursorPos.col);
+          const cursorChar = cursorPos.col < line.text.length ? line.text[cursorPos.col]! : " ";
+          const afterText =
+            cursorPos.col < line.text.length ? line.text.slice(cursorPos.col + 1) : "";
+          if (beforeText) {
+            buf.writeText(
+              textX,
+              rowY,
+              beforeText,
+              { fg: this.theme.inputFg, bg: this.theme.inputBg, bold: true },
+              avail,
+            );
+          }
+          const cursorX = textX + beforeText.length;
+          if (cursorX < width - 1) {
+            buf.writeText(cursorX, rowY, cursorChar === " " ? "█" : cursorChar, {
+              fg: cursorChar === " " ? this.theme.inputAccent : this.theme.inputBg,
+              bg: cursorChar === " " ? this.theme.inputBg : this.theme.inputAccent,
+              bold: true,
+            });
+          }
+          if (afterText && cursorX + 1 < width - 1) {
+            buf.writeText(
+              cursorX + 1,
+              rowY,
+              afterText,
+              { fg: this.theme.inputFg, bg: this.theme.inputBg, bold: true },
+              width - 1 - (cursorX + 1),
+            );
+          }
+        } else {
           buf.writeText(
-            cursorX + 1,
-            promptY,
-            restAfter,
+            textX,
+            rowY,
+            line.text,
             { fg: this.theme.inputFg, bg: this.theme.inputBg, bold: true },
-            width - 2 - (cursorX + 1),
+            avail,
           );
         }
       }
-      buf.setCell(width - 1, promptY, this.glyphs.vert, {
-        fg: this.theme.inputAccent,
-        bold: true,
-      });
     } else if (showDockedPrompt) {
       const promptY = height - 2;
       buf.fillRow(promptY, " ", { bg: this.theme.statusBg });
@@ -798,11 +899,15 @@ export class ThrydApp {
         bg: this.theme.badgeBg,
         bold: true,
       });
+      const draftSingle = this.inputBuffer.replace(/\s+/g, " ").trim();
+      const dockedText = draftSingle
+        ? `▸ Draft: "${draftSingle.slice(0, Math.max(12, width - 42))}${draftSingle.length > Math.max(12, width - 42) ? "…" : ""}" (Tab/i to resume)`
+        : "▸ Press Tab or i (or click here) to type a prompt (or / for commands)";
       buf.writeText(
         11,
         promptY,
-        "▸ Press Tab or i (or click here) to type a prompt (or / for commands)",
-        { fg: this.theme.muted, bg: this.theme.statusBg },
+        dockedText,
+        { fg: draftSingle ? this.theme.inputAccent : this.theme.muted, bg: this.theme.statusBg },
         width - 13,
       );
       buf.setCell(width - 1, promptY, this.glyphs.vert, { fg: this.theme.border });
@@ -2191,9 +2296,13 @@ export class ThrydApp {
       this.scrollTop = Math.min(this.lastBodyRange.maxScroll, this.scrollTop + 3);
       return;
     }
-    // Right-click: paste into prompt in INSERT mode (or prompt bar), copy selection/focused text in NORMAL mode
+    // Right-click: paste into prompt in INSERT mode (or prompt box area), copy selection/focused text in NORMAL mode
+    const inPromptArea =
+      this.lastPromptRows > 0 &&
+      m.y >= this.height - 1 - this.lastPromptRows &&
+      m.y < this.height - 1;
     if (m.button === "right" && !m.release) {
-      if (!this.readOnly && this.backend && (this.mode === "INSERT" || m.y === this.height - 2)) {
+      if (!this.readOnly && this.backend && (this.mode === "INSERT" || inPromptArea)) {
         this.mode = "INSERT";
         const clip = pasteFromClipboard();
         if (clip) {
@@ -2402,8 +2511,8 @@ export class ThrydApp {
         }
         return;
       }
-      // Clicking the docked bottom prompt bar enters INSERT mode
-      if (!this.readOnly && this.backend && m.y === this.height - 2) {
+      // Clicking anywhere in the docked/expanded bottom prompt area enters INSERT mode
+      if (!this.readOnly && this.backend && inPromptArea) {
         this.selection = null;
         this.mode = "INSERT";
         return;
@@ -2685,27 +2794,47 @@ export class ThrydApp {
       }
       return;
     }
-    if (ev.key === "up" && !this.inputBuffer.includes("\n")) {
-      const hist = this.state.promptHistory;
-      if (hist.length > 0) {
-        this.historyIdx =
-          this.historyIdx === -1 ? hist.length - 1 : Math.max(0, this.historyIdx - 1);
-        this.inputBuffer = hist[this.historyIdx] ?? "";
-        this.inputCursor = this.inputBuffer.length;
+    if (ev.key === "up") {
+      const avail = Math.max(8, this.width - 15);
+      const wrapped = wrapPromptBuffer(this.inputBuffer, avail);
+      const curPos = findCursorInWrappedPrompt(wrapped, this.inputCursor);
+      if (wrapped.length > 1 && curPos.row > 0) {
+        const prev = wrapped[curPos.row - 1]!;
+        this.inputCursor = Math.min(prev.endOffset, prev.startOffset + curPos.col);
+        return;
+      }
+      if (!this.inputBuffer.includes("\n")) {
+        const hist = this.state.promptHistory;
+        if (hist.length > 0) {
+          this.historyIdx =
+            this.historyIdx === -1 ? hist.length - 1 : Math.max(0, this.historyIdx - 1);
+          this.inputBuffer = hist[this.historyIdx] ?? "";
+          this.inputCursor = this.inputBuffer.length;
+        }
       }
       return;
     }
-    if (ev.key === "down" && !this.inputBuffer.includes("\n")) {
-      const hist = this.state.promptHistory;
-      if (this.historyIdx !== -1) {
-        if (this.historyIdx + 1 >= hist.length) {
-          this.historyIdx = -1;
-          this.inputBuffer = "";
-        } else {
-          this.historyIdx++;
-          this.inputBuffer = hist[this.historyIdx] ?? "";
+    if (ev.key === "down") {
+      const avail = Math.max(8, this.width - 15);
+      const wrapped = wrapPromptBuffer(this.inputBuffer, avail);
+      const curPos = findCursorInWrappedPrompt(wrapped, this.inputCursor);
+      if (wrapped.length > 1 && curPos.row < wrapped.length - 1) {
+        const next = wrapped[curPos.row + 1]!;
+        this.inputCursor = Math.min(next.endOffset, next.startOffset + curPos.col);
+        return;
+      }
+      if (!this.inputBuffer.includes("\n")) {
+        const hist = this.state.promptHistory;
+        if (this.historyIdx !== -1) {
+          if (this.historyIdx + 1 >= hist.length) {
+            this.historyIdx = -1;
+            this.inputBuffer = "";
+          } else {
+            this.historyIdx++;
+            this.inputBuffer = hist[this.historyIdx] ?? "";
+          }
+          this.inputCursor = this.inputBuffer.length;
         }
-        this.inputCursor = this.inputBuffer.length;
       }
       return;
     }
@@ -2715,9 +2844,10 @@ export class ThrydApp {
   }
 
   private insertTextAtCursor(text: string): void {
+    const clean = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
     const pos = Math.max(0, Math.min(this.inputCursor, this.inputBuffer.length));
-    this.inputBuffer = this.inputBuffer.slice(0, pos) + text + this.inputBuffer.slice(pos);
-    this.inputCursor = pos + text.length;
+    this.inputBuffer = this.inputBuffer.slice(0, pos) + clean + this.inputBuffer.slice(pos);
+    this.inputCursor = pos + clean.length;
     this.slashMenuSelected = 0;
   }
 
@@ -2728,8 +2858,8 @@ export class ThrydApp {
     const arg = parts.slice(1).join(" ").trim();
     if (!cmd) return false;
 
-    // Native CLI exit commands (/exit, /quit) exit thryd cleanly without spending tokens
-    if (cmd === "exit" || cmd === "quit") {
+    // Explicit exit commands (/q, /exit, /quit) exit thryd cleanly without spending tokens
+    if (cmd === "q" || cmd === "exit" || cmd === "quit") {
       this.stop();
       return true;
     }
@@ -2808,6 +2938,11 @@ export class ThrydApp {
       const query = this.searchBuffer;
       this.searchBuffer = "";
       this.mode = "NORMAL";
+      if (!this.searchBackward && query.trim() === "q") {
+        // Explicit `/q` + Enter in view (NORMAL) mode exits cleanly without accidental single-key quit
+        this.stop();
+        return;
+      }
       if (!query && this.searchBackward) {
         // `?` on an empty search line opens Help overlay (per thryd.md)
         this.helpOpen = true;
@@ -3103,7 +3238,7 @@ export class ThrydApp {
         if (this.readOnly) {
           this.stop();
         } else {
-          this.statusToast = "To exit live session: click Quit, Alt+Q, /exit, Ctrl+D, or :q";
+          this.statusToast = "To exit live session: type /q, /exit, :q, Ctrl+D, or click Quit";
         }
         break;
     }

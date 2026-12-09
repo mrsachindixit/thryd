@@ -97,6 +97,28 @@ bell = true
       typeKeys(app, "\x03"); // 1st Ctrl+C clears unsent text instead of quitting!
       expect(app.getMode()).toBe("INSERT");
       expect(app.renderToBuffer(96, 20).toPlainText()).toContain("Cleared input");
+
+      // Verify long multi-sentence prompt auto-expands vertically across multiple wrapped lines
+      // instead of horizontally clipping sentence 1, AND shows Draft preview when docked!
+      const longPrompt =
+        "Please create a HelloWorld.java class with a clean main method, compile it using javac, and verify the output prints correctly across multiple lines.";
+      typeKeys(app, longPrompt);
+      const expandedBuf = app.renderToBuffer(80, 22);
+      const expandedText = expandedBuf.toPlainText();
+      expect(expandedText).toContain("Please create a HelloWorld.java");
+      expect(expandedText).toContain("across multiple lines.");
+      // Count rows painted with inputBg -> must be >= 2 rows (auto-expanded!)
+      let inputBgRows = 0;
+      for (let y = 0; y < 22; y++) {
+        if (expandedBuf.getCell(20, y)?.styleKey.includes("\x1b[48;2;20;42;56m")) {
+          inputBgRows++;
+        }
+      }
+      expect(inputBgRows).toBeGreaterThanOrEqual(2);
+
+      // Switching to NORMAL preserves the unsent draft visibly
+      typeKeys(app, "\x1b");
+      expect(app.renderToBuffer(80, 22).toPlainText()).toContain('Draft: "Please create');
     } finally {
       process.env.COLORTERM = prevColorTerm;
       process.env.NO_COLOR = prevNoColor;
@@ -604,11 +626,11 @@ bell = true
       expect(modeChanges).toEqual(["acceptEdits"]);
 
       // 6. Bare 'q' in a live session does NOT accidentally quit — shows clear exit hint instead;
-      //    explicit '/exit' (native CLI convention) quits cleanly!
+      //    explicit '/q' in view (NORMAL) mode quits cleanly!
       typeKeys(app, "q");
       expect(quitCalled).toBe(false);
-      expect(app.renderToBuffer(96, 22).toPlainText()).toContain("/exit");
-      typeKeys(app, "\t/exit\r");
+      expect(app.renderToBuffer(96, 22).toPlainText()).toContain("/q");
+      typeKeys(app, "/q\r");
       expect(quitCalled).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
