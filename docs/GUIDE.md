@@ -214,4 +214,4 @@ Typing `/` in `INSERT` mode opens a live-filtered autocomplete menu (`↑`/`↓`
 | `Failed to spawn claude / pi / opencode / agy` | Confirm the CLI binary is installed and on your `PATH` (`which <cli>` or `where <cli>`). |
 | Box-drawing lines look broken | Run with `thryd --ascii`, or switch to a Unicode-capable terminal (Windows Terminal, iTerm2, Kitty, Alacritty). |
 | Colors look muted or unwanted | Try `View▾` themes (`catppuccin-mocha`, `vscode-dark`, `tokyo-night`, `dracula`, `nord`, `high-contrast`, `ansi-16`), or set `NO_COLOR=1` / `--no-color`. |
-| Want to verify `thryd` with zero tokens spent | Run `npx thryd --demo` (or `thryd --demo agy` / `pi` / `opencode`, or `thryd --view <session.jsonl>`). |
+| Want to verify `thryd` with zero tokens spent | Run `npx thryd-cli --demo` (or `thryd --demo agy` / `pi` / `opencode`, or `thryd --view <session.jsonl>`). |

@@ -4,7 +4,7 @@
 
 - **Language & Monorepo:** TypeScript everywhere with `pnpm` workspaces and `tsc -b` project references. Pi extensions and OpenCode plugins require TS/JS, so sharing `@thryd/core` across the standalone TUI and both host extensions avoids duplicating turn grouping, watchlist matching, search, git helpers, and exporters.
 - **Runtime & Packaging:**
-  - **Node.js (>= 20)** as the primary npm runtime (`npx thryd`, `npm i -g thryd`) bundled via `esbuild` into `packages/cli/dist/thryd.bundle.cjs` for fast cold start.
+  - **Node.js (>= 20)** as the primary npm runtime (`npx thryd-cli`, `npm i -g thryd-cli`) bundled via `esbuild` into `packages/cli/dist/thryd.bundle.cjs` for fast cold start.
   - **Standalone Binaries:** Compiled in CI via `bun build --compile` targeting Linux (`x64`), macOS (`arm64`), and Windows (`x64`).
 - **TUI Renderer:** Custom zero-dependency 2D character-cell `ScreenBuffer` with line/cell differential updates wrapped in **CSI 2026 synchronized output** (`\x1b[?2026h` ... `\x1b[?2026l`).
   - Why not Ink/React? Ink re-renders Yoga trees and struggles with 1,000-turn / 50k-step sessions; `ScreenBuffer` + virtualized slice layout renders a 1,000-turn / 50,000-step session well under the 100 ms cold-start budget and produces deterministic plain-text snapshots (`toPlainText()`) for golden UI tests without needing a TTY.

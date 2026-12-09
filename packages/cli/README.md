@@ -5,14 +5,14 @@
 ## Try It in 3 Seconds (Zero Tokens, No CLI Needed)
 
 ```bash
-npx thryd --demo
+npx thryd-cli --demo
 ```
 
 ## Install & Run With Your Coding CLI
 
 ```bash
 # Install once globally (Node.js >= 20)
-npm install -g thryd
+npm install -g thryd-cli
 
 # Launch thryd around your already-installed coding CLI
 thryd                    # auto-detects claude / pi / opencode / agy

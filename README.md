@@ -36,8 +36,8 @@ Not everything in that stream matters equally. **Humans think in steps and stage
 **The mental model is simple:** you install **`thryd` once**, and then launch **`thryd`** *instead of* running `claude`, `pi`, `opencode`, or `agy` directly. Pass `--backend <cli>` (or omit it to auto-detect) and `thryd` spawns your already-installed coding CLI underneath:
 
 ```bash
-# 1. Install thryd once (or run without installing via `npx thryd`)
-npm install -g thryd
+# 1. Install thryd once (or run without installing via `npx thryd-cli`)
+npm install -g thryd-cli
 
 # 2. Launch thryd with the coding CLI you already use underneath
 thryd                        # auto-detects claude / pi / opencode / agy on PATH
@@ -151,22 +151,22 @@ Want to feel how `thryd` works before connecting any live coding CLI or spending
 
 ```bash
 # Instant interactive demo (multi-turn Claude session with subagents, ★ pins, & Design Journey)
-npx thryd --demo
+npx thryd-cli --demo
 
 # Preview the other 3 backend transcript shapes
-npx thryd --demo agy
-npx thryd --demo pi
-npx thryd --demo opencode
+npx thryd-cli --demo agy
+npx thryd-cli --demo pi
+npx thryd-cli --demo opencode
 
 # Export the demo transcript (or its distilled PR Design Journey) with redaction
-npx thryd --demo --export thread.html --redact
-npx thryd --demo --export-journey journey.md --redact
+npx thryd-cli --demo --export thread.html --redact
+npx thryd-cli --demo --export-journey journey.md --redact
 
 # Or inspect any existing local transcript read-only
-npx thryd --view path/to/session.jsonl
+npx thryd-cli --view path/to/session.jsonl
 ```
 
-*(If running from a local clone of this repo, substitute `node packages/cli/dist/thryd.bundle.cjs` for `npx thryd` after `pnpm run build`.)*
+*(If running from a local clone of this repo, substitute `node packages/cli/dist/thryd.bundle.cjs` for `npx thryd-cli` after `pnpm run build`.)*
 
 ---
 
@@ -175,7 +175,7 @@ npx thryd --view path/to/session.jsonl
 **Step 1 — Install `thryd` once** (requires Node.js >= 20, or grab a standalone binary from [GitHub Releases](https://github.com/mrsachindixit/thryd/releases)):
 
 ```bash
-npm install -g thryd        # global install (or run directly via `npx thryd`)
+npm install -g thryd-cli    # global install (installs the `thryd` command; or run via `npx thryd-cli`)
 ```
 
 **Step 2 — Launch `thryd` with `--backend` to drive your existing CLI underneath:**

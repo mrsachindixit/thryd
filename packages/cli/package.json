@@ -1,5 +1,5 @@
 {
-  "name": "thryd",
+  "name": "thryd-cli",
   "version": "0.1.0",
   "description": "Collapsible conversational terminal UI for Claude Code, Pi, OpenCode, and agy — stage-by-stage threads, watchlist pins, deep regex search, and per-turn git diff/undo",
   "license": "MIT",
