@@ -49,7 +49,7 @@ importers:
         version: link:../core
 
   packages/cli:
-    dependencies:
+    devDependencies:
       '@thryd/adapter-agy':
         specifier: workspace:*
         version: link:../adapter-agy

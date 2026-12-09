@@ -25,16 +25,16 @@
     "conversation-ui"
   ],
   "type": "module",
-  "files": ["dist", "README.md"],
+  "files": ["dist/thryd.bundle.cjs", "dist/thryd.bundle.cjs.map", "README.md"],
   "bin": {
     "thryd": "./dist/thryd.bundle.cjs"
   },
-  "main": "./dist/cli.js",
+  "main": "./dist/thryd.bundle.cjs",
   "types": "./dist/cli.d.ts",
   "engines": {
     "node": ">=20.0.0"
   },
-  "dependencies": {
+  "devDependencies": {
     "@thryd/adapter-agy": "workspace:*",
     "@thryd/adapter-claude": "workspace:*",
     "@thryd/adapter-opencode": "workspace:*",

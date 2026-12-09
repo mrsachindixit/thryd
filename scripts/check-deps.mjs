@@ -54,6 +54,7 @@ for (const [pkgDirName, allowed] of Object.entries(ALLOWED_WORKSPACE_DEPS)) {
   const pkgJson = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
   const deps = {
     ...(pkgJson.dependencies ?? {}),
+    ...(pkgJson.devDependencies ?? {}),
     ...(pkgJson.peerDependencies ?? {}),
   };
 
