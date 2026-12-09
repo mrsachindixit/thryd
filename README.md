@@ -175,20 +175,15 @@ npm install -g thryd        # global install (or run directly via `npx thryd`)
 | **Claude Code** | `thryd --backend claude` *(supports `--permission-mode acceptEdits\|plan\|auto`, `--model`, `-- <claude flags>`)* | Standalone only *(uses `claude -p --output-format stream-json --permission-prompt-tool stdio`)* |
 | **Pi Coding Agent** | `thryd --backend pi` *(drives `pi --mode rpc`)* | `pi install npm:pi-thryd` (`/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`) |
 | **OpenCode** | `thryd --backend opencode` *(drives `opencode run --format json` / SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
-| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json -p=`)* | Standalone only *(uses `agy` streaming JSON + read-only brain transcripts)* |
+| **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json`)* | Standalone only *(uses `agy` streaming JSON + read-only brain transcripts)* |
 
 ### What about `/slash` commands?
 
-Inside `thryd`, `/` in `NORMAL` mode starts deep regex search; in `INSERT` mode (`▸`), typing **`/` pops up a live autocomplete menu** (`↑`/`↓`, `Tab`, `Enter`) combining your CLI's commands, local `.claude/commands/*` / `.agents/skills/*`, and `/thryd-*`:
+Inside `thryd`, `/` in `NORMAL` mode starts deep regex search; in `INSERT` mode (`▸`), typing **`/` pops up a live autocomplete menu** (`↑`/`↓`, `Tab`, `Enter`) — also browsable anytime via **`Commands▾`** on the top bar:
 
-- **Native CLI commands & custom skills** (`/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `agy` skills, Pi templates) pass **straight through** to your coding CLI without collision.
-- **`thryd` UI & session controls** use the **`/thryd-*`** prefix (`/thryd-help`, `/thryd-theme`, `/thryd-sessions`, `/thryd-export`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit`) — or `:` Vim commands (`:help`, `:theme`, `:w`, `:q`) — and run locally without spending tokens.
+- **Native CLI commands & custom skills** (`/help`, `/usage`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `.opencode/commands/*`, `.agents/skills/*`) pass **straight through** to your coding CLI without collision.
+- **`thryd` UI & session controls** use the **`/thryd-*`** prefix (`/thryd-help`, `/thryd-highlights`, `/thryd-mode`, `/thryd-theme`, `/thryd-sessions`, `/thryd-export`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`) — plus `/q` / `/exit` or `:` commands — and run locally without spending tokens.
 - **Host interactive setup popups** (`/login`, `/config`, `/mcp`, `/permissions`) require your CLI's own TTY — run `claude`, `pi`, `opencode`, or `agy` directly once for login/setup, and `thryd` inherits it automatically. *(With native `pi-thryd` or `opencode-thryd`, you stay in the host TUI so all host `/commands` work natively.)*
-
-**How `thryd` stays up to date as CLIs ship new commands:**
-1. **Live runtime discovery (highest priority):** When a CLI broadcasts its active command list on startup (such as Claude Code's `system/init` `slash_commands`), `thryd` populates `Commands▾` and `/` autocomplete dynamically — new built-in, plugin, and skill commands appear automatically with zero `thryd` updates needed.
-2. **Automatic workspace & user disk scan:** On launch, `thryd` scans `.claude/commands/*.md`, `~/.claude/commands/*.md`, `.opencode/commands/*.md`, `~/.config/opencode/commands/*.md`, `.agents/skills/*/SKILL.md`, and `~/.gemini/config/skills/` read-only.
-3. **Transparent passthrough:** Any `/command` you type that isn't in the `/thryd-*` namespace passes straight through to the underlying CLI — so newly shipped commands work on day one even before autocomplete metadata exists.
 
 ### Where Capabilities Differ (Standalone vs. Native Extensions)
 
@@ -210,8 +205,9 @@ All four CLIs get the full collapsible conversation TUI, watchlist `★` pins, d
 
 1. **Stages, not scrollback.** Optimize for human comprehension and low cognitive load — collapse routine mechanics by default, surface critical signals (`★`), and keep full details one keystroke away.
 2. **Front-end, never a fork.** Wrap your existing coding CLI instead of re-implementing agent loops, tools, MCP servers, or auth. Your provider setup stays untouched.
-3. **Local-only and non-destructive.** Zero credentials read or stored, zero telemetry, read-only on agent transcripts, and private `refs/thryd/*` git snapshots that never touch your staging index, `HEAD`, or `git stash`.
-4. **Instant, dependency-free rendering.** A custom 2D character-cell `ScreenBuffer` with CSI 2026 synchronized output keeps cold start and scrolling under 100 ms even on 1,000-turn / 50,000-step sessions across Windows Terminal, macOS, Linux, and `tmux`.
+3. **Dynamic discovery, transparent passthrough.** Rather than hardcoding each CLI's evolving command set or flags, `thryd` populates `Commands▾` and `/` autocomplete live from backend startup metadata (such as Claude Code's `system/init` `slash_commands`), scans project and user command/skill directories read-only (`.claude/commands`, `.opencode/commands`, `.agents/skills`), and forwards any native `/command` or `-- <flags>` straight through — so newly shipped CLI features work on day one without waiting for a `thryd` release.
+4. **Local-only and non-destructive.** Zero credentials read or stored, zero telemetry, read-only on agent transcripts, and private `refs/thryd/*` git snapshots that never touch your staging index, `HEAD`, or `git stash`.
+5. **Instant, dependency-free rendering.** A custom 2D character-cell `ScreenBuffer` with CSI 2026 synchronized output keeps cold start and scrolling under 100 ms even on 1,000-turn / 50,000-step sessions across Windows Terminal, macOS, Linux, and `tmux`.
 
 ### Architecture
 
