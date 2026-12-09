@@ -80,6 +80,7 @@ importers:
       '@opencode-ai/plugin':
         specifier: '*'
         version: 1.19.6
+    devDependencies:
       '@thryd/core':
         specifier: workspace:*
         version: link:../core
@@ -89,6 +90,7 @@ importers:
       '@mariozechner/pi-coding-agent':
         specifier: '*'
         version: 0.73.1(ws@8.23.1)(zod@4.6.7)
+    devDependencies:
       '@thryd/core':
         specifier: workspace:*
         version: link:../core

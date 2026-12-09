@@ -15,16 +15,14 @@
   },
   "keywords": ["pi", "pi-extension", "pi-coding-agent", "thryd", "conversation-ui"],
   "type": "module",
-  "files": ["dist", "README.md"],
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "files": ["dist/index.bundle.js", "dist/index.bundle.js.map", "README.md"],
+  "main": "./dist/index.bundle.js",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.bundle.js"
     }
   },
-  "dependencies": {
+  "devDependencies": {
     "@thryd/core": "workspace:*"
   },
   "peerDependencies": {

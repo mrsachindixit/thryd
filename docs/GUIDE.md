@@ -59,7 +59,7 @@ refreshPromise lock. All 14 auth tests pass.
 
 ```text
 ┌─ thryd ─────────────────────────────────────── backend: claude · main* ─┐  ◄── ① Active backend + git branch & dirty marker
-│  Sessions (4) │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit  Alt+S/C/T/V│  ◄── ② Clickable Top Menu Bar (multi-session & CLI commands)
+│  Sessions (4) │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit │  ◄── ② Clickable IDE Menu Bar (Alt+S/J/L/C/M/T/V/H/Q + ←/→)
 │  @you · 2m ago                                                          │  ◄── ③ Top-level prompt
 │  Fix the 401 token refresh race condition in src/auth/session.ts        │
 │  │                                                                      │
@@ -74,9 +74,9 @@ refreshPromise lock. All 14 auth tests pass.
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to switch past sessions across all 4 CLIs in one window, **`Search`** (`Ctrl+F`) for deep search, **`★ Highlights`** (`Alt+L`) to add/delete custom highlight rules live inside `thryd`, **`Commands▾`** (`Alt+C`) for native CLI commands (`/usage`, `/compact`, `/review`), **`Mode▾`** (`Alt+M`) to switch permission modes (`Ask` / `Auto-Edit` / `Plan` / `Auto`), **`Tools▾`** (`Alt+T`) for copy/diff/undo/export/quickfix, **`View▾`** (`Alt+V`) for folding responses, toggling drag-select text mode & themes, or **`Help`** / **`Quit`** (`q`).
+- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to start a `+ New session` or live-resume past sessions for your active CLI, **`Journey`** (`Alt+J`) for the dedicated 2-way **Design Journey** timeline, **`Search`** (`Ctrl+F`) for deep regex search, **`★ Highlights`** (`Alt+L`) to add/delete custom highlight rules live inside `thryd`, **`Commands▾`** (`Alt+C`) for native CLI commands (`/usage`, `/compact`, `/review`), **`Mode▾`** (`Alt+M`) to switch permission modes (`Ask` / `Auto-Edit` / `Plan` / `Auto`), **`Tools▾`** (`Alt+T`) for copy/diff/undo/export/quickfix/`Open native <cli>`, **`View▾`** (`Alt+V`) to switch installed CLIs (`Switch CLI`), pick any of 7 built-in IDE themes, fold responses, or toggle drag-select mode, or **`Help`** / **`Quit`** (`/q`, `/exit`, `Alt+Q`, `Ctrl+D`; plus `←`/`→` arrow cycling across the entire bar).
 - **Visual Scrollbar & Collapsible Replies:** whenever a conversation exceeds the viewport, an interactive **`▲ █ ▼`** scrollbar appears on the right border; clicking `[−]`/`[+]` on any `@agent` header (or pressing `←`/`→`/`Enter`) collapses/expands long replies just like tool stages.
-- **Copy & Paste:** `Ctrl+V` or Right-Click pastes into the prompt bar; Right-Click on any reply/step or `Tools▾ -> Copy` copies cleanly to your clipboard; `View▾ -> Mouse: Switch to Drag-Select Text` (or `Shift+Drag`) lets you drag-select arbitrary screen text.
+- **Live Drag-to-Copy & Expanding Prompt Box:** click-and-drag directly over text highlights in selection blue and auto-copies to your OS clipboard on release without triggering fold; `Ctrl+V` or Right-Click pastes into the auto-expanding multi-line prompt box (with `@file` workspace autocomplete and `Tab` chat/prompt focus toggling); `View▾ -> Mouse: Drag-Select Text` (or `Shift+Drag`) provides a native terminal fallback.
 - **Live execution:** running turns show an animated spinner (`⠋ Waiting for claude...` -> `⠋ Step 3: Edit src/auth/session.ts...`) and auto-collapse on completion unless `--keep-open` is set or a matched highlight rule has `auto_expand = true`.
 - **Follow mode:** scrolling up pauses auto-scroll (`▼ new activity`); pressing `G` jumps to the latest turn and resumes following.
 
@@ -175,7 +175,7 @@ auto_expand = true
 ## 4. Per-CLI Deep Dive & Setup
 
 ### Claude Code (`@thryd/adapter-claude`)
-- **Protocol:** Spawns `claude -p --output-format stream-json --input-format stream-json --verbose --permission-prompts host --include-partial-messages --forward-subagent-text`.
+- **Protocol:** Spawns `claude -p --output-format stream-json --input-format stream-json --verbose --permission-prompt-tool stdio --include-partial-messages --forward-subagent-text`.
 - **Unique capabilities:** Bidirectional `control_request` / `control_response` inline `APPROVAL` cards, plus nested subagent (`Task` tool) trees via `parentToolUseId`.
 - **Sessions:** Discovers `~/.claude/projects/**/*.jsonl` read-only (`Ctrl+P` -> `Tab` or `--resume <id>`).
 
@@ -188,7 +188,7 @@ auto_expand = true
 - **Native plugin (`npm install opencode-thryd`):** Hooks into `chat.message`, `message.updated`, `session.idle`, `session.error`, `tool.execute.before`, and `tool.execute.after`, exposing `formatThreadSummary()`, `formatPinnedSummary()`, `getQuickfixList()`, `search(query)`, and `exportSession("markdown" | "html", redact)`.
 
 ### Antigravity CLI (`@thryd/adapter-agy`)
-- **Standalone (`thryd --backend agy`):** Drives `agy --input-format=stream-json --output-format=stream-json -p=` with `--resume`, `--model`, `--mode`, and `--effort`.
+- **Standalone (`thryd --backend agy`):** Drives `agy --input-format=stream-json --output-format=stream-json` with `--resume`, `--model`, `--mode` (default `accept-edits`), and `--effort`.
 - **Sessions:** Reads `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` read-only (`AGY_BRAIN_DIR` override supported), stripping internal metadata wrappers and mapping `read_file`, `edit_file`, `write_file`, `run_command`, `search_web`, and `invoke_subagent` cleanly.
 
 ---
@@ -201,7 +201,7 @@ Typing `/` in `INSERT` mode opens a live-filtered autocomplete menu (`↑`/`↓`
 | --- | --- | --- |
 | **Native CLI commands & custom skills** | `/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `SKILL.md` | Forwarded directly to the active coding CLI (`claude`, `agy`, `pi`, `opencode`) — never stolen by `thryd`. |
 | **`thryd` UI & session controls** | `/thryd-help`, `/thryd-theme nord`, `/thryd-sessions`, `/thryd-export out.md`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit` | Handled locally by `thryd` (same as `:help`, `:theme`, `:q` — zero tokens spent). |
-| **Host interactive setup popups** | `/login`, `/config`, `/mcp`, `/permissions`, `/vim` | Intercepted with a clear reminder to run the host CLI directly once (since `thryd` never handles auth/credentials). |
+| **Host interactive setup dialogs** | `/plugin`, `/mcp`, `/login`, `/config`, `/permissions`, `/hooks` | Seamless TTY hand-off: `thryd` suspends its screen, hands your terminal straight to the native CLI (also via `Tools▾ -> Open native <cli>`), and restores your conversation when you exit back. |
 
 *(In `NORMAL` mode, `/` starts Vim-style deep regex search across prompts, replies, thinking, and collapsed steps. Tip: hold `Shift` while dragging with your mouse to select/copy terminal text, or press `y` to yank cleanly!)*
 
@@ -213,5 +213,5 @@ Typing `/` in `INSERT` mode opens a live-filtered autocomplete menu (`↑`/`↓`
 | --- | --- |
 | `Failed to spawn claude / pi / opencode / agy` | Confirm the CLI binary is installed and on your `PATH` (`which <cli>` or `where <cli>`). |
 | Box-drawing lines look broken | Run with `thryd --ascii`, or switch to a Unicode-capable terminal (Windows Terminal, iTerm2, Kitty, Alacritty). |
-| Colors look muted or unwanted | Try `:theme high-contrast`, `:theme ansi16`, or set `NO_COLOR=1` / `--no-color`. |
-| Want to verify `thryd` with zero tokens spent | Run `thryd --view fixtures/real-claude-session.jsonl` (or `agy-session.jsonl` / `pi-session.jsonl` / `opencode-session.jsonl`). |
+| Colors look muted or unwanted | Try `View▾` themes (`catppuccin-mocha`, `vscode-dark`, `tokyo-night`, `dracula`, `nord`, `high-contrast`, `ansi-16`), or set `NO_COLOR=1` / `--no-color`. |
+| Want to verify `thryd` with zero tokens spent | Run `npx thryd --demo` (or `thryd --demo agy` / `pi` / `opencode`, or `thryd --view <session.jsonl>`). |

@@ -30,7 +30,6 @@
     "thryd": "./dist/thryd.bundle.cjs"
   },
   "main": "./dist/thryd.bundle.cjs",
-  "types": "./dist/cli.d.ts",
   "engines": {
     "node": ">=20.0.0"
   },

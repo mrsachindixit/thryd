@@ -55,12 +55,12 @@ ThrydApp (@thryd/tui) -> buildThreadLayout() -> ScreenBuffer.diffFrom() -> Termi
 
 Verified against `claude --version` (`2.1.339`):
 - `ClaudeBridge` spawns:
-  `claude -p --output-format stream-json --input-format stream-json --verbose --permission-prompts host --include-partial-messages --forward-subagent-text`
+  `claude -p --output-format stream-json --input-format stream-json --verbose --permission-prompt-tool stdio --include-partial-messages --forward-subagent-text`
 - When Claude needs tool authorization, stdout emits:
-  `{"type":"control_request","subtype":"can_use_tool","request_id":"...","tool_name":"...","input":{...}}`
+  `{"type":"control_request","request_id":"...","request":{"subtype":"can_use_tool","tool_name":"...","input":{...}}}`
 - `ThrydApp` enters `APPROVAL` mode and renders an inline approval card (`[y]` allow once, `[a]` allow for session, `[n]` deny, `[d]` inspect).
 - The decision is written back to `stdin` as:
-  `{"type":"control_response","request_id":"...","response":{"behavior":"allow"|"deny", ...}}`
+  `{"type":"control_response","response":{"subtype":"success","request_id":"...","response":{"behavior":"allow"|"deny", ...}}}`
 
 ## 5. Git Snapshot & Safe Undo Design
 

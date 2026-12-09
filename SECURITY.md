@@ -4,7 +4,7 @@
 
 `thryd` is designed from the ground up as a **local-only terminal front-end**:
 
-1. **Zero Credential Access:** `thryd` never reads, stores, proxies, transmits, or extracts API keys, OAuth tokens, or session credentials. It spawns your locally installed `claude`, `pi`, or `opencode` binary, which handles its own authentication.
+1. **Zero Credential Access:** `thryd` never reads, stores, proxies, transmits, or extracts API keys, OAuth tokens, or session credentials. It spawns your locally installed `claude`, `pi`, `opencode`, or `agy` binary, which handles its own authentication.
 2. **Zero Telemetry & Zero Network Calls:** `thryd` makes no outbound HTTP requests of its own (except when you explicitly connect `@thryd/adapter-opencode` to a local `opencode serve` URL you specify).
 3. **Read-Only on Agent Transcripts:** `thryd` never modifies `~/.claude/projects/*.jsonl` or other backend session files. Its own lightweight UI state (marks, last-used backend) is stored strictly in its own XDG/config state directory.
 4. **Safe Git Checkpoints:** Per-turn snapshots are stored under private `refs/thryd/*` refs using an isolated temporary `GIT_INDEX_FILE`. Your `.git/index`, `HEAD`, branches, and `git stash` are never modified.

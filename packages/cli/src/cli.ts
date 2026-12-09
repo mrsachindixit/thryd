@@ -18,10 +18,12 @@ import {
   saveState,
 } from "@thryd/core";
 import { type LiveBackendHandle, ThrydApp } from "@thryd/tui";
+import { getDemoTranscript } from "./demo-fixtures.js";
 
 export interface ParsedCliArgs {
   help: boolean;
   version: boolean;
+  demo?: BackendName | true;
   backend?: BackendName;
   resume?: string;
   model?: string;
@@ -58,7 +60,15 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     }
     if (arg === "-h" || arg === "--help") result.help = true;
     else if (arg === "-v" || arg === "--version") result.version = true;
-    else if (arg === "--keep-open") result.keepOpen = true;
+    else if (arg === "--demo") {
+      const next = argv[i + 1];
+      if (next === "claude" || next === "pi" || next === "opencode" || next === "agy") {
+        result.demo = next;
+        i++;
+      } else {
+        result.demo = true;
+      }
+    } else if (arg === "--keep-open") result.keepOpen = true;
     else if (arg === "--ascii") result.ascii = true;
     else if (arg === "--no-color") result.noColor = true;
     else if (arg === "--redact") result.redact = true;
@@ -259,8 +269,9 @@ export async function resolveBackend(
         "thryd: no supported coding CLI found on your PATH.",
         "Supported CLIs: claude (Claude Code), pi (Pi Coding Agent), opencode (OpenCode), agy (Antigravity CLI).",
         "",
-        "Install one of them first, or preview thryd offline with any transcript:",
-        "  thryd --view <session.jsonl>",
+        "Install one of them first, or preview thryd offline with zero tokens:",
+        "  thryd --demo                  (built-in multi-turn interactive demo)",
+        "  thryd --view <session.jsonl>  (open any saved transcript read-only)",
         "",
       ].join("\n"),
     );
@@ -334,6 +345,7 @@ Usage:
   thryd [options] ["initial prompt"]
 
 Options:
+  --demo [claude|pi|opencode|agy]     Launch built-in interactive demo (zero tokens, no CLI needed)
   --backend <claude|pi|opencode|agy>  Select backend CLI (auto-detected if omitted)
   --permission-mode <mode>         Permission mode (default|acceptEdits|plan|auto|bypassPermissions)
   --model <model>                  Model override passed to the underlying CLI
@@ -440,10 +452,12 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   const cwd = process.cwd();
   const availableSessions = discoverAllSessions(cwd);
 
-  // Offline viewer or batch exporter
-  if (args.view) {
-    const raw = readTranscriptFile(args.view);
-    const session = parseTranscriptAuto(raw, args.backend);
+  // Built-in zero-token demo, offline viewer, or batch exporter
+  if (args.demo || args.view) {
+    const demoBackend: BackendName =
+      typeof args.demo === "string" ? args.demo : (args.backend ?? "claude");
+    const raw = args.view ? readTranscriptFile(args.view) : getDemoTranscript(demoBackend);
+    const session = parseTranscriptAuto(raw, args.view ? args.backend : demoBackend);
 
     if (args.exportPath || args.exportJourneyPath) {
       applyHighlights(session, config.highlights);

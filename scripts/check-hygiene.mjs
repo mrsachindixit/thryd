@@ -47,6 +47,7 @@ const TEXT_EXTENSIONS = new Set([
   ".yaml",
   ".toml",
   ".txt",
+  ".svg",
   ".jsonl",
   ".tape",
   ".sh",

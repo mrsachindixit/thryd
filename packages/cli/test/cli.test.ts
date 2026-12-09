@@ -101,4 +101,27 @@ describe("thryd CLI", () => {
     expect(withFlags.model).toBe("sonnet");
     expect(withFlags.extraArgs).toEqual(["--add-dir", "/shared"]);
   });
+
+  it("supports built-in --demo mode with zero external files", async () => {
+    expect(parseCliArgs(["--demo"]).demo).toBe(true);
+    expect(parseCliArgs(["--demo", "agy"]).demo).toBe("agy");
+    expect(parseCliArgs(["--demo", "pi"]).demo).toBe("pi");
+
+    const dir = mkdtempSync(join(tmpdir(), "thryd-cli-demo-"));
+    try {
+      const journeyOut = join(dir, "demo-journey.md");
+      const code1 = await runCli(["--demo", "--export-journey", journeyOut, "--redact"]);
+      expect(code1).toBe(0);
+      const journeyMd = readFileSync(journeyOut, "utf8");
+      expect(journeyMd).toContain("# Design Journey");
+      expect(journeyMd).toContain("src/auth/session.ts");
+
+      const agyOut = join(dir, "demo-agy.md");
+      const code2 = await runCli(["--demo", "agy", "--export", agyOut]);
+      expect(code2).toBe(0);
+      expect(readFileSync(agyOut, "utf8")).toContain("computeBackoff");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

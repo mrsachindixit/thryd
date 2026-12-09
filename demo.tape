@@ -6,7 +6,7 @@ Set Height 680
 Set Padding 20
 Set Theme "Catppuccin Mocha"
 
-Type "thryd --view fixtures/sample-session.jsonl"
+Type "thryd --demo"
 Enter
 Sleep 1.5s
 

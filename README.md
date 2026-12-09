@@ -131,7 +131,7 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 
 ### Keyboard & Menu Reference (`NORMAL` & `INSERT` Modes)
 
-*(Everything below is also 1 click away from the **Top Menu Bar**: `Sessions │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit` — or via **`Alt+S/L/C/M/T/V/H/Q`**.)*
+*(Everything below is also 1 click away from the **Top Menu Bar**: `Sessions │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit` — or via **`Alt+S/J/L/C/M/T/V/H/Q`**, with `←`/`→` arrow cycling.)*
 
 | Keys | Action | Keys | Action |
 | --- | --- | --- | --- |
@@ -145,22 +145,25 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 
 ---
 
-## 👀 Quick Preview (Zero Tokens Spent)
+## 👀 Quick Preview (3 Seconds · Zero Clone · Zero Tokens)
 
-Want to feel how `thryd` works before connecting any live coding CLI or spending tokens? Open one of the bundled offline transcripts:
+Want to feel how `thryd` works before connecting any live coding CLI or spending tokens? Launch the built-in interactive demo straight from any directory:
 
 ```bash
-# Preview a multi-turn Claude Code session (with subagents, pinned edits, and test output)
-npx thryd --view fixtures/real-claude-session.jsonl
+# Instant interactive demo (multi-turn Claude session with subagents, ★ pins, & Design Journey)
+npx thryd --demo
 
-# Or preview the other 3 backend transcript shapes
-npx thryd --view fixtures/agy-session.jsonl
-npx thryd --view fixtures/pi-session.jsonl
-npx thryd --view fixtures/opencode-session.jsonl
+# Preview the other 3 backend transcript shapes
+npx thryd --demo agy
+npx thryd --demo pi
+npx thryd --demo opencode
 
-# Or export a transcript (or distilled PR Design Journey) to Markdown / HTML with redaction
-npx thryd --view fixtures/sample-session.jsonl --export thread.html --redact
-npx thryd --view fixtures/real-claude-session.jsonl --export-journey journey.md --redact
+# Export the demo transcript (or its distilled PR Design Journey) with redaction
+npx thryd --demo --export thread.html --redact
+npx thryd --demo --export-journey journey.md --redact
+
+# Or inspect any existing local transcript read-only
+npx thryd --view path/to/session.jsonl
 ```
 
 *(If running from a local clone of this repo, substitute `node packages/cli/dist/thryd.bundle.cjs` for `npx thryd` after `pnpm run build`.)*
@@ -260,7 +263,7 @@ pnpm run setup:git     # Locks local git identity + enables pre-commit hygiene g
 pnpm run lint          # Biome + dependency boundaries + hygiene/privacy scan
 pnpm run typecheck
 pnpm run build
-pnpm run test          # 30 unit, integration, performance & golden UI tests (zero live LLM calls)
+pnpm run test          # 45 unit, integration, E2E, performance & golden UI tests (zero live LLM calls)
 pnpm run screenshots   # Regenerates all docs/assets/*.svg directly from ThrydApp's ScreenBuffer
 ```
 
