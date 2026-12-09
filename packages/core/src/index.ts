@@ -9,3 +9,4 @@ export * from "./git.js";
 export * from "./redact.js";
 export * from "./export.js";
 export * from "./journey.js";
+export * from "./exec.js";

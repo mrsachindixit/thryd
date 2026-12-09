@@ -81,7 +81,15 @@ export const DEFAULT_CONFIG: ThrydConfig = {
     },
   ],
   redact: {
-    patterns: ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"],
+    patterns: [
+      "(?i)api[_-]?key[\"']?\\s*[:=]\\s*[\"']?[^\\s\"',}]+",
+      "sk-[A-Za-z0-9_-]{20,}",
+      "\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\\b",
+      "\\bgithub_pat_[A-Za-z0-9_]{20,}\\b",
+      "\\bAKIA[0-9A-Z]{16}\\b",
+      "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]{16,}",
+      "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----",
+    ],
   },
   git: {
     snapshot_max_age_days: 14,

@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
-import type { AgentEvent } from "@thryd/core";
+import { type AgentEvent, resolveExecutable } from "@thryd/core";
 import {
   type OpenCodeParserState,
   createOpenCodeParserState,
@@ -72,13 +72,12 @@ export class OpenCodeBridge extends EventEmitter {
     }
     args.push(text);
 
-    // On Windows, invoke via cmd.exe with shell:false to run npm .cmd shims without Node DEP0190 warnings.
-    // IMPORTANT: stdin MUST be "ignore" — `opencode run` blocks waiting for stdin EOF if stdin is an open pipe!
-    const isWin = process.platform === "win32";
-    const spawnBin = isWin ? (process.env.ComSpec ?? "cmd.exe") : bin;
-    const spawnArgs = isWin ? ["/d", "/c", bin, ...args] : args;
+    // Resolve directly to opencode.exe (or node + script) with shell:false so user prompts
+    // never pass through cmd.exe (avoids BatBadBut escaping & %VAR% expansion hazards).
+    // IMPORTANT: stdin MUST be "ignore" — `opencode run` blocks waiting for stdin EOF if stdin is open!
+    const resolved = resolveExecutable(bin);
 
-    const proc = spawn(spawnBin, spawnArgs, {
+    const proc = spawn(resolved.command, [...resolved.prefixArgs, ...args], {
       cwd: this.options.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       shell: false,

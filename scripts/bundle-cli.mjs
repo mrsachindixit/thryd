@@ -1,8 +1,16 @@
-import { mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
 
 const root = process.cwd();
+const cliPkg = JSON.parse(readFileSync(join(root, "packages/cli/package.json"), "utf8"));
+const cliVersion = typeof cliPkg.version === "string" ? cliPkg.version : "0.1.0";
+const rootLicense = join(root, "LICENSE");
+
+// Copy root MIT LICENSE into each publishable package so every npm tarball includes it
+for (const pkgDir of ["packages/cli", "packages/pi-thryd", "packages/opencode-thryd"]) {
+  copyFileSync(rootLicense, join(root, pkgDir, "LICENSE"));
+}
 
 // 1. Standalone zero-dependency CLI bundle (`thryd`)
 const cliOut = join(root, "packages/cli/dist/thryd.bundle.cjs");
@@ -14,13 +22,16 @@ await build({
   target: "node20",
   format: "cjs",
   outfile: cliOut,
+  define: {
+    __THRYD_VERSION__: JSON.stringify(cliVersion),
+  },
   banner: {
     js: "#!/usr/bin/env node",
   },
   minify: false,
   sourcemap: true,
 });
-console.log(`Bundled standalone CLI to ${cliOut}`);
+console.log(`Bundled standalone CLI (${cliVersion}) to ${cliOut}`);
 
 // 2. Zero-dependency ESM bundle for `pi-thryd`
 const piOut = join(root, "packages/pi-thryd/dist/index.bundle.js");

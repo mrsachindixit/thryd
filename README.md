@@ -47,7 +47,7 @@ thryd --backend opencode     # drives your installed OpenCode CLI
 thryd --backend agy          # drives your installed Antigravity CLI (agy)
 ```
 
-- **Optional Native Extensions (Pi & OpenCode):** If you prefer staying inside Pi or OpenCode's own TUI instead of launching `thryd`, you can install **`pi-thryd`** (`pi install npm:pi-thryd`) or **`opencode-thryd`** (`npm install opencode-thryd`) directly into those tools.
+- **Optional Native Extensions (Pi & OpenCode — Beta):** If you prefer staying inside Pi or OpenCode's own TUI instead of launching `thryd`, you can install **`pi-thryd`** (`pi install npm:pi-thryd`) or **`opencode-thryd`** (`npm install opencode-thryd`) directly into those tools.
 - **One Shared Core (`@thryd/core`):** All four standalone adapters and both native extensions share the exact same turn grouping, watchlist rules, deep search index, quickfix builder, and redacted exporters.
 - **Why Claude Code (and `agy`) use standalone `thryd`:** Pi and OpenCode expose native TypeScript plugin APIs inside their own TUIs, whereas Claude Code and `agy` do not expose a TUI rendering plugin API — so `thryd` drives them via their official bidirectional `stream-json` modes (and reads their native transcripts read-only). **Claude Code** additionally exposes the richest headless control protocol today, giving `thryd` full inline bidirectional permission approval cards (`control_request` / `control_response`) and nested subagent (`Task` tool) step trees.
 
@@ -203,7 +203,7 @@ All four CLIs get the full collapsible conversation TUI, watchlist `★` pins, d
 | Difference | Standalone (`claude`) | Standalone (`pi`) | Standalone (`opencode`) | Standalone (`agy`) | `pi-thryd` (Native) | `opencode-thryd` (Native) |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Wire protocol** | `stream-json` (bidir) | `pi --mode rpc` | `run --format json` / SSE | `stream-json` (bidir) | Pi Extension API | OpenCode Plugin hooks |
-| **Permission approvals** | Inline `APPROVAL` card | Inline RPC confirm card | Server SSE permission | Host `--mode` / flags | Host native | Host native |
+| **Permission approvals** | Inline `APPROVAL` card | Inline RPC confirm card | Via `opencode serve` SSE | Host `--mode` / flags | Host native | Host native |
 | **Nested subagent trees** | Yes (`parentToolUseId`) | Flat steps | Flat steps | Flat steps | Host native | Host native |
 | **Session discovery (read-only)** | `~/.claude/projects` | `~/.pi/agent/sessions` | Local sessions dir | `~/.gemini/antigravity-cli/brain` | Host native | Host native |
 | **Interactive TUI & git diff/undo** | Full (`@thryd/tui`) | Full (`@thryd/tui`) | Full (`@thryd/tui`) | Full (`@thryd/tui`) | Slash commands only | Programmatic API / hooks |
@@ -263,7 +263,7 @@ pnpm run setup:git     # Locks local git identity + enables pre-commit hygiene g
 pnpm run lint          # Biome + dependency boundaries + hygiene/privacy scan
 pnpm run typecheck
 pnpm run build
-pnpm run test          # 45 unit, integration, E2E, performance & golden UI tests (zero live LLM calls)
+pnpm run test          # 51 unit, integration, E2E, performance & golden UI tests (zero live LLM calls)
 pnpm run screenshots   # Regenerates all docs/assets/*.svg directly from ThrydApp's ScreenBuffer
 ```
 

@@ -124,4 +124,11 @@ describe("thryd CLI", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("rejects unknown --backend values cleanly with exit code 1", async () => {
+    const parsed = parseCliArgs(["--backend", "bogus"]);
+    expect(parsed.invalidBackend).toBe("bogus");
+    const code = await runCli(["--backend", "bogus"]);
+    expect(code).toBe(1);
+  });
 });

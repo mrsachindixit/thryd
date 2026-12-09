@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -22,8 +22,10 @@ import {
   getPinnedSteps,
   getTreeDiff,
   groupEvents,
+  parseCommandString,
   parseConfigToml,
   redactText,
+  resolveWindowsCmdShim,
   revertTurnDiff,
   searchTurns,
   shouldAutoExpandTurn,
@@ -236,6 +238,8 @@ describe("@thryd/core", () => {
     const html = exportHtml(session, { redact: true });
     expect(html).toContain("<!doctype html>");
     expect(html).toContain('<details class="subthread">');
+    expect(html).toContain("[REDACTED]");
+    expect(html).not.toContain("sk-1234567890");
   });
 
   it("snapshots, diffs, detects conflicts on revert, and prunes refs in a git repo", async () => {
@@ -440,5 +444,85 @@ describe("@thryd/core", () => {
     const prompt = buildJourneyLlmPrompt(session, journey);
     expect(prompt).toContain("Key Decisions & Trade-offs");
     expect(prompt).toContain("Chose zero-dependency token bucket over Redis");
+  });
+
+  it("redacts external paths outside projectRoot and common secret formats by default", () => {
+    const fakeGh = `${"ghp"}_${"A1b2C3d4E5f6G7h8I9j0K1l2"}`;
+    const fakeAws = `${"AKIA"}${"IOSFODNN7EXAMPLE"}`;
+    const fakePem = `${"-----BEGIN RSA"} PRIVATE KEY-----\nabc123\n${"-----END RSA"} PRIVATE KEY-----`;
+    const raw = [
+      'Config: {"api_key": "super_secret_99"}',
+      `Tokens: ${fakeGh} ${fakeAws} Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9`,
+      "Paths: /etc/passwd /Users/alice/private.txt /workspace/myproj/src/index.ts",
+      fakePem,
+    ].join("\n");
+
+    const cleaned = redactText(raw, { projectRoot: "/workspace/myproj" });
+    expect(cleaned).not.toContain("super_secret_99");
+    expect(cleaned).not.toContain(fakeGh);
+    expect(cleaned).not.toContain(fakeAws);
+    expect(cleaned).not.toContain("eyJhbGciOiJIUzI1Ni");
+    expect(cleaned).not.toContain("/etc/passwd");
+    expect(cleaned).not.toContain("/Users/alice/private.txt");
+    expect(cleaned).not.toContain("abc123");
+    expect(cleaned).toContain("<REDACTED_PATH>");
+    expect(cleaned).toContain("src/index.ts");
+  });
+
+  it("supports git snapshot and undo when started from a subdirectory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "thryd-git-subdir-"));
+    try {
+      execFileSync("git", ["init", "-b", "main"], { cwd: dir });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+      execFileSync("git", ["config", "user.name", "Tester"], { cwd: dir });
+
+      const subDir = join(dir, "packages", "sub");
+      mkdirSync(subDir, { recursive: true });
+      const filePath = join(subDir, "index.ts");
+      writeFileSync(filePath, "export const v = 1;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: dir });
+      execFileSync("git", ["commit", "-m", "init"], { cwd: dir });
+
+      const before = await createGitSnapshot(subDir, "sub-s1", "turn1", "before");
+      writeFileSync(filePath, "export const v = 2;\n", "utf8");
+      const after = await createGitSnapshot(subDir, "sub-s1", "turn1", "after");
+      expect(before && after).toBeTruthy();
+
+      const revert = await revertTurnDiff(subDir, before!.tree, after!.tree);
+      expect(revert.ok).toBe(true);
+      expect(readFileSync(filePath, "utf8")).toContain("export const v = 1;");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("parses editor command strings and unwraps Windows npm .cmd shims safely", () => {
+    expect(parseCommandString("code -w --reuse-window")).toEqual({
+      cmd: "code",
+      baseArgs: ["-w", "--reuse-window"],
+    });
+    expect(parseCommandString('"/opt/my editor/bin" --wait')).toEqual({
+      cmd: "/opt/my editor/bin",
+      baseArgs: ["--wait"],
+    });
+
+    const dir = mkdtempSync(join(tmpdir(), "thryd-shim-test-"));
+    try {
+      const binDir = join(dir, "node_modules", "demo", "bin");
+      mkdirSync(binDir, { recursive: true });
+      const jsEntry = join(binDir, "cli.js");
+      writeFileSync(jsEntry, "console.log('ok');\n", "utf8");
+      const cmdPath = join(dir, "demo.cmd");
+      writeFileSync(
+        cmdPath,
+        '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\demo\\bin\\cli.js" %*\r\n',
+        "utf8",
+      );
+      const resolved = resolveWindowsCmdShim(cmdPath);
+      expect(resolved).toBeTruthy();
+      expect(resolved!.prefixArgs[0]).toBe(jsEntry);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

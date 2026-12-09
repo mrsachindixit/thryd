@@ -143,6 +143,7 @@ export interface ThreadTurn {
   costUSD?: number;
   errorMessage?: string;
   pendingPermission?: PendingPermission;
+  pendingPermissions?: PendingPermission[];
   gitSnapshot?: GitSnapshotRef;
 }
 

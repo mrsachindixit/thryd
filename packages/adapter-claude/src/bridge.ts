@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
-import type { AgentEvent } from "@thryd/core";
+import { type AgentEvent, resolveExecutable } from "@thryd/core";
 import { type ClaudeParserState, createClaudeParserState, parseClaudeRecord } from "./parser.js";
 
 export interface ClaudeBridgeOptions {
@@ -73,7 +73,8 @@ export class ClaudeBridge extends EventEmitter {
       args.push(...extra);
     }
 
-    this.proc = spawn(bin, args, {
+    const resolved = resolveExecutable(bin);
+    this.proc = spawn(resolved.command, [...resolved.prefixArgs, ...args], {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
       shell: false,

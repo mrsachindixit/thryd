@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { BackendName } from "./types.js";
@@ -50,8 +50,11 @@ export function loadState(statePath = getDefaultStatePath()): ThrydState {
 
 export function saveState(state: ThrydState, statePath = getDefaultStatePath()): void {
   try {
-    mkdirSync(dirname(statePath), { recursive: true });
-    writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
+    const dir = dirname(statePath);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmpPath = `${statePath}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmpPath, JSON.stringify(state, null, 2), { encoding: "utf8", mode: 0o600 });
+    renameSync(tmpPath, statePath);
   } catch {
     // Non-fatal if state dir is read-only or restricted
   }

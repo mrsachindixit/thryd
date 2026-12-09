@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import type { AgentEvent } from "@thryd/core";
+import { type AgentEvent, resolveExecutable } from "@thryd/core";
 import { type PiParserState, createPiParserState, parsePiRecord } from "./parser.js";
 
 export interface PiBridgeOptions {
@@ -37,12 +37,11 @@ export class PiBridge extends EventEmitter {
       args.push(...this.options.extraArgs);
     }
 
-    // On Windows, invoke via cmd.exe with shell:false to run .cmd shims without Node DEP0190 warnings
-    const isWin = process.platform === "win32";
-    const spawnBin = isWin ? (process.env.ComSpec ?? "cmd.exe") : bin;
-    const spawnArgs = isWin ? ["/d", "/c", bin, ...args] : args;
+    // Resolve directly to node + pi script (or native binary) with shell:false so session paths
+    // and extra flags never pass through cmd.exe on Windows.
+    const resolved = resolveExecutable(bin);
 
-    this.proc = spawn(spawnBin, spawnArgs, {
+    this.proc = spawn(resolved.command, [...resolved.prefixArgs, ...args], {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
       shell: false,

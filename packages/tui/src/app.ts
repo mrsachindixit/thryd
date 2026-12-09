@@ -1,5 +1,5 @@
 import { execSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -36,6 +36,8 @@ import {
   getTreeDiff,
   loadConfig,
   loadState,
+  parseCommandString,
+  resolveExecutable,
   revertTurnDiff,
   saveConfig,
   saveState,
@@ -345,6 +347,7 @@ export class ThrydApp {
   private quickfixSelected = 0;
   private quickfixEntries: QuickfixEntry[] = [];
   private undoConfirm: UndoConfirmState | null = null;
+  private pendingBeforeSnapshot: { ref: string; tree: string } | null = null;
   private helpOpen = false;
   private marksOpen = false;
   private highlightsOpen = false;
@@ -516,11 +519,21 @@ export class ThrydApp {
     if (event.type === "UserPrompt") {
       const turn = session.turns.find((t) => t.id === event.turnID);
       if (turn && !this.readOnly && session.cwd) {
-        void createGitSnapshot(session.cwd, session.sessionID, turn.id, "before").then((snap) => {
-          if (snap) {
-            turn.gitSnapshot = { ...turn.gitSnapshot, beforeRef: snap.ref, beforeTree: snap.tree };
-          }
-        });
+        if (this.pendingBeforeSnapshot) {
+          const snap = this.pendingBeforeSnapshot;
+          this.pendingBeforeSnapshot = null;
+          turn.gitSnapshot = { ...turn.gitSnapshot, beforeRef: snap.ref, beforeTree: snap.tree };
+        } else {
+          void createGitSnapshot(session.cwd, session.sessionID, turn.id, "before").then((snap) => {
+            if (snap) {
+              turn.gitSnapshot = {
+                ...turn.gitSnapshot,
+                beforeRef: snap.ref,
+                beforeTree: snap.tree,
+              };
+            }
+          });
+        }
       }
     }
 
@@ -541,12 +554,24 @@ export class ThrydApp {
     }
 
     if (event.type === "PermissionAsk") {
+      const turn = session.turns.find((t) => t.id === event.turnID);
       if (this.sessionAllowedTools.has(event.tool)) {
         this.backend?.sendPermissionResponse?.({
           requestID: event.requestID,
           allow: true,
           updatedInput: event.input,
         });
+        if (turn?.pendingPermissions) {
+          turn.pendingPermissions = turn.pendingPermissions.filter(
+            (p) => p.requestID !== event.requestID,
+          );
+          turn.pendingPermission = turn.pendingPermissions[0];
+        } else if (turn?.pendingPermission?.requestID === event.requestID) {
+          turn.pendingPermission = undefined;
+        }
+      } else if (this.mode === "INSERT" && this.inputBuffer.length > 0) {
+        // Never hijack keystrokes while the user is actively typing a prompt!
+        this.statusToast = `⚠ Approval needed (${event.tool}) — press Esc to review [y/a/n/d]`;
       } else {
         this.mode = "APPROVAL";
       }
@@ -2725,21 +2750,33 @@ export class ThrydApp {
       return;
     }
 
-    // Approval mode
+    // Approval mode (strictly consumes keys so stray presses never fall through to undo/other actions)
     if (this.mode === "APPROVAL") {
       const pendingTurn = this.getSession().turns.find((t) => t.pendingPermission);
       if (!pendingTurn?.pendingPermission) {
         this.mode = "NORMAL";
       } else {
         const perm = pendingTurn.pendingPermission;
+        const dequeuePermission = (): void => {
+          if (pendingTurn.pendingPermissions && pendingTurn.pendingPermissions.length > 0) {
+            pendingTurn.pendingPermissions = pendingTurn.pendingPermissions.filter(
+              (p) => p.requestID !== perm.requestID,
+            );
+            pendingTurn.pendingPermission = pendingTurn.pendingPermissions[0];
+          } else {
+            pendingTurn.pendingPermission = undefined;
+          }
+          const hasMore = this.getSession().turns.some((t) => Boolean(t.pendingPermission));
+          this.mode = hasMore ? "APPROVAL" : "NORMAL";
+        };
+
         if (ev.key === "y") {
           this.backend?.sendPermissionResponse?.({
             requestID: perm.requestID,
             allow: true,
             updatedInput: perm.input,
           });
-          pendingTurn.pendingPermission = undefined;
-          this.mode = "NORMAL";
+          dequeuePermission();
           return;
         }
         if (ev.key === "a") {
@@ -2749,8 +2786,28 @@ export class ThrydApp {
             allow: true,
             updatedInput: perm.input,
           });
-          pendingTurn.pendingPermission = undefined;
-          this.mode = "NORMAL";
+          dequeuePermission();
+          // Auto-approve any other queued requests for the same tool
+          for (const t of this.getSession().turns) {
+            if (!t.pendingPermissions) continue;
+            const remaining = [];
+            for (const q of t.pendingPermissions) {
+              if (this.sessionAllowedTools.has(q.tool)) {
+                this.backend?.sendPermissionResponse?.({
+                  requestID: q.requestID,
+                  allow: true,
+                  updatedInput: q.input,
+                });
+              } else {
+                remaining.push(q);
+              }
+            }
+            t.pendingPermissions = remaining;
+            t.pendingPermission = remaining[0];
+          }
+          this.mode = this.getSession().turns.some((t) => Boolean(t.pendingPermission))
+            ? "APPROVAL"
+            : "NORMAL";
           return;
         }
         if (ev.key === "n") {
@@ -2759,8 +2816,7 @@ export class ThrydApp {
             allow: false,
             message: "Denied by user",
           });
-          pendingTurn.pendingPermission = undefined;
-          this.mode = "NORMAL";
+          dequeuePermission();
           return;
         }
         if (ev.key === "d") {
@@ -2773,6 +2829,13 @@ export class ThrydApp {
           };
           return;
         }
+        if (ev.key === "escape") {
+          this.mode = "NORMAL";
+          this.statusToast = `Approval still pending (${perm.tool}) — press y/a/n after clicking card or Esc`;
+          return;
+        }
+        // Swallow all other keys in APPROVAL mode so they never trigger undo/delete/etc.
+        return;
       }
     }
 
@@ -3261,7 +3324,8 @@ export class ThrydApp {
     const hasSlashMenu = slashMatches.length > 0;
 
     if (ev.key === "escape") {
-      this.mode = "NORMAL";
+      const hasPendingPerm = this.getSession().turns.some((t) => Boolean(t.pendingPermission));
+      this.mode = hasPendingPerm ? "APPROVAL" : "NORMAL";
       this.pendingKey = "";
       this.slashMenuSelected = 0;
       return;
@@ -3349,7 +3413,8 @@ export class ThrydApp {
 
     // Tab (outside slash/@file autocomplete) smoothly switches focus back to the chat thread!
     if (ev.key === "tab" && !hasSlashMenu && !hasAtMenu) {
-      this.mode = "NORMAL";
+      const hasPendingPerm = this.getSession().turns.some((t) => Boolean(t.pendingPermission));
+      this.mode = hasPendingPerm ? "APPROVAL" : "NORMAL";
       this.pendingKey = "";
       this.slashMenuSelected = 0;
       return;
@@ -3390,7 +3455,32 @@ export class ThrydApp {
         }
         if (this.backend) {
           this.followMode = true;
-          this.backend.sendPrompt(prompt);
+          const sess = this.getSession();
+          if (
+            this.host &&
+            !this.readOnly &&
+            this.gitInfo.isRepo &&
+            sess.cwd &&
+            existsSync(sess.cwd)
+          ) {
+            const backendRef = this.backend;
+            this.statusToast = "Snapshotting working tree...";
+            this.renderIfMounted();
+            void createGitSnapshot(sess.cwd, sess.sessionID, `pre-${Date.now()}`, "before").then(
+              (snap) => {
+                if (snap) {
+                  this.pendingBeforeSnapshot = { ref: snap.ref, tree: snap.tree };
+                }
+                if (this.statusToast === "Snapshotting working tree...") {
+                  this.statusToast = "";
+                }
+                backendRef.sendPrompt(prompt);
+                this.renderIfMounted();
+              },
+            );
+          } else {
+            this.backend.sendPrompt(prompt);
+          }
         } else {
           this.statusToast = "Read-only mode (--view): no live backend attached";
         }
@@ -4229,6 +4319,10 @@ export class ThrydApp {
       this.statusToast = "Git undo unavailable outside a git repository";
       return;
     }
+    if (turn.status === "running" || this.getSession().turns.some((t) => t.status === "running")) {
+      this.statusToast = "Wait for the active turn to finish before undoing";
+      return;
+    }
     if (!turn.gitSnapshot?.beforeTree || !turn.gitSnapshot?.afterTree) {
       this.statusToast = `No git snapshot recorded for Turn ${turn.index + 1}`;
       return;
@@ -4285,14 +4379,23 @@ export class ThrydApp {
   private runPipeCommand(cmd: string): void {
     const input = this.getFocusedText(false);
     try {
-      const stdout = execSync(cmd, { input, encoding: "utf8", cwd: this.getSession().cwd });
+      const stdout = execSync(cmd, {
+        input,
+        encoding: "utf8",
+        cwd: this.getSession().cwd,
+        timeout: 15_000,
+        maxBuffer: 5 * 1024 * 1024,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
       this.drawer = {
         title: `Pipe: | ${cmd}`,
         lines: stdout.split(/\r?\n/).map((text) => ({ text, fg: this.theme.fg })),
         scroll: 0,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const errObj = err as { stderr?: string | Buffer; message?: string };
+      const stderrText = errObj.stderr ? String(errObj.stderr).trim() : "";
+      const msg = stderrText || (err instanceof Error ? err.message : String(err));
       this.drawer = {
         title: `Pipe Error: | ${cmd}`,
         lines: msg.split(/\r?\n/).map((text) => ({ text, fg: this.theme.error })),
@@ -4302,13 +4405,18 @@ export class ThrydApp {
   }
 
   private editPromptInExternalEditor(): void {
-    const editor =
+    const editorRaw =
       process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi");
+    const parsed = parseCommandString(editorRaw);
+    const resolved = resolveExecutable(parsed.cmd || "vi");
     const dir = mkdtempSync(join(tmpdir(), "thryd-edit-"));
     const file = join(dir, "prompt.md");
     writeFileSync(file, this.inputBuffer, "utf8");
     const run = (): void => {
-      spawnSync(editor, [file], { stdio: "inherit", shell: process.platform === "win32" });
+      spawnSync(resolved.command, [...resolved.prefixArgs, ...parsed.baseArgs, file], {
+        stdio: "inherit",
+        shell: false,
+      });
     };
     if (this.host) {
       this.host.suspendForExternal(run);
@@ -4323,14 +4431,36 @@ export class ThrydApp {
   }
 
   private openInEditor(filePath: string, line?: number): void {
-    const editor =
+    const editorRaw =
       process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi");
-    const args = line ? [`+${line}`, filePath] : [filePath];
+    const parsed = parseCommandString(editorRaw);
+    const baseName = (parsed.cmd.split(/[\\/]/).pop() ?? "").toLowerCase().replace(/\.exe$/i, "");
+    const resolved = resolveExecutable(parsed.cmd || "vi");
+    const args = [...resolved.prefixArgs, ...parsed.baseArgs];
+    if (line && line > 0) {
+      if (baseName === "code" || baseName === "code-insiders" || baseName === "cursor") {
+        args.push("--goto", `${filePath}:${line}`);
+      } else if (
+        baseName === "vi" ||
+        baseName === "vim" ||
+        baseName === "nvim" ||
+        baseName === "nano" ||
+        baseName === "emacs" ||
+        baseName === "hx" ||
+        baseName === "helix"
+      ) {
+        args.push(`+${line}`, filePath);
+      } else {
+        args.push(filePath);
+      }
+    } else {
+      args.push(filePath);
+    }
     const run = (): void => {
-      spawnSync(editor, args, {
+      spawnSync(resolved.command, args, {
         stdio: "inherit",
         cwd: this.getSession().cwd,
-        shell: process.platform === "win32",
+        shell: false,
       });
     };
     if (this.host) {

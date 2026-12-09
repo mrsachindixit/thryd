@@ -356,12 +356,19 @@ export class TurnGrouper {
 
       case "PermissionAsk": {
         const turn = this.getOrCreateTurn(event.turnID);
-        turn.pendingPermission = {
+        const perm = {
           requestID: event.requestID,
           stepID: event.stepID,
           tool: event.tool,
           input: event.input,
         };
+        if (!turn.pendingPermissions) {
+          turn.pendingPermissions = [];
+        }
+        if (!turn.pendingPermissions.some((p) => p.requestID === perm.requestID)) {
+          turn.pendingPermissions.push(perm);
+        }
+        turn.pendingPermission = turn.pendingPermissions[0];
         break;
       }
 

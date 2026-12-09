@@ -15,7 +15,10 @@
   },
   "keywords": ["opencode", "opencode-plugin", "thryd", "conversation-ui"],
   "type": "module",
-  "files": ["dist/index.bundle.js", "dist/index.bundle.js.map", "README.md"],
+  "files": ["dist/index.bundle.js", "dist/index.bundle.js.map", "README.md", "LICENSE"],
+  "scripts": {
+    "prepack": "pnpm --dir ../.. run build"
+  },
   "main": "./dist/index.bundle.js",
   "exports": {
     ".": {

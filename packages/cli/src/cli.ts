@@ -20,11 +20,15 @@ import {
 import { type LiveBackendHandle, ThrydApp } from "@thryd/tui";
 import { getDemoTranscript } from "./demo-fixtures.js";
 
+declare const __THRYD_VERSION__: string | undefined;
+const THRYD_VERSION = typeof __THRYD_VERSION__ === "string" ? __THRYD_VERSION__ : "0.1.0";
+
 export interface ParsedCliArgs {
   help: boolean;
   version: boolean;
   demo?: BackendName | true;
   backend?: BackendName;
+  invalidBackend?: string;
   resume?: string;
   model?: string;
   permissionMode?: string;
@@ -76,6 +80,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       const val = argv[++i]!;
       if (val === "claude" || val === "pi" || val === "opencode" || val === "agy") {
         result.backend = val;
+      } else {
+        result.invalidBackend = val;
       }
     } else if ((arg === "--resume" || arg === "-r") && argv[i + 1]) {
       result.resume = argv[++i]!;
@@ -439,12 +445,18 @@ export function discoverAllSessions(cwd: string) {
 
 export async function runCli(argv: readonly string[]): Promise<number> {
   const args = parseCliArgs(argv);
+  if (args.invalidBackend) {
+    process.stderr.write(
+      `thryd: unknown backend "${args.invalidBackend}". Expected one of: claude, pi, opencode, agy.\n`,
+    );
+    return 1;
+  }
   if (args.help) {
     printHelp();
     return 0;
   }
   if (args.version) {
-    process.stdout.write("thryd 0.1.0\n");
+    process.stdout.write(`thryd ${THRYD_VERSION}\n`);
     return 0;
   }
 
@@ -508,17 +520,28 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     return detectedBackends.length === 0 ? 1 : 0;
   }
   let initialSession: ThreadSession | undefined;
+  let resolvedResumeID = args.resume;
   if (args.resume) {
     const match = availableSessions.find(
       (s) => s.sessionID === args.resume || s.sessionID.startsWith(args.resume!),
     );
     if (match) {
+      if (
+        !args.backend &&
+        (match.backend === "claude" ||
+          match.backend === "pi" ||
+          match.backend === "opencode" ||
+          match.backend === "agy")
+      ) {
+        activeBackendName = match.backend;
+      }
       initialSession = parseTranscriptAuto(readFileSync(match.filePath, "utf8"), match.backend);
+      resolvedResumeID = activeBackendName === "pi" ? match.filePath : match.sessionID;
     }
   }
 
   let activeBridge = createLiveBridge(activeBackendName, cwd, {
-    resumeID: args.resume,
+    resumeID: resolvedResumeID,
     model: args.model,
     permissionMode: args.permissionMode,
     extraArgs: args.extraArgs,

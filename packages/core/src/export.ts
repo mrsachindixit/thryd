@@ -113,9 +113,9 @@ export function exportHtml(session: ThreadSession, opts: ExportOptions = {}): st
     .map((turn, idx) => {
       const stepsHtml =
         turn.steps.length > 0
-          ? `<details class="subthread"><summary>${escapeHtml(formatStepSummary(turn))}</summary>${turn.steps
-              .map((s) => renderStepHtml(s, opts))
-              .join("")}</details>`
+          ? `<details class="subthread"><summary>${escapeHtml(
+              maybeRedact(formatStepSummary(turn), opts),
+            )}</summary>${turn.steps.map((s) => renderStepHtml(s, opts)).join("")}</details>`
           : "";
       const replyHtml = turn.reply
         ? `<div class="reply"><div class="author">@${escapeHtml(session.backend)}</div><pre class="prose">${escapeHtml(

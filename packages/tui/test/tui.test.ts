@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentEvent, DEFAULT_CONFIG, TurnGrouper, applyHighlights } from "@thryd/core";
 import { describe, expect, it } from "vitest";
-import { ScreenBuffer, ThrydApp, parseKeyEvents } from "../src/index.js";
+import { ScreenBuffer, ThrydApp, parseKeyEvents, sanitizeTerminalText } from "../src/index.js";
 
 const GOLDEN_DIR = join(process.cwd(), "testdata", "golden");
 const FIXED_NOW = Date.parse("2026-12-07T10:02:00Z");
@@ -424,5 +424,84 @@ describe("@thryd/tui", () => {
     app.handleKey({ key: "j", ctrl: false, alt: false, shift: false, raw: "j" });
     app.handleKey({ key: "left", ctrl: false, alt: false, shift: false, raw: "\x1b[D" });
     expect(app.renderToBuffer(80, 24).toPlainText()).toContain("[+] 4 steps");
+  });
+
+  it("sanitizes terminal escape sequences (OSC 52 / CSI / control chars) and expands tabs in ScreenBuffer", () => {
+    const evil = "\x1b]52;c;YWJj\x07\x1b[31mhello\t\x00world\x1b[0m";
+    expect(sanitizeTerminalText(evil)).toBe("hello  world");
+
+    const buf = new ScreenBuffer(40, 3);
+    buf.writeText(0, 0, evil);
+    expect(buf.getRowText(0).trimEnd()).toBe("hello  world");
+    const ansiOut = buf.diffFrom(null);
+    expect(ansiOut).not.toContain("]52;");
+    expect(ansiOut).not.toContain("\x00");
+  });
+
+  it("never hijacks typing in INSERT when a permission arrives, and queues parallel permission requests", () => {
+    const responses: Array<{ requestID: string; allow: boolean }> = [];
+    const app = new ThrydApp({
+      noColor: true,
+      backend: {
+        sendPrompt: () => undefined,
+        sendPermissionResponse: (d) => responses.push({ requestID: d.requestID, allow: d.allow }),
+        interrupt: () => undefined,
+        close: () => undefined,
+      },
+      nowMs: FIXED_NOW,
+    });
+    // Empty live session starts in INSERT; user begins typing a follow-up prompt
+    expect(app.getMode()).toBe("INSERT");
+    for (const ev of parseKeyEvents("wait ")) app.handleKey(ev);
+
+    app.pushEvent({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Run commands",
+      timestamp: "2026-12-07T10:00:00Z",
+    });
+    app.pushEvent({
+      type: "PermissionAsk",
+      turnID: "t1",
+      stepID: "s1",
+      requestID: "req-1",
+      tool: "Bash",
+      input: { command: "rm -rf build" },
+    });
+    app.pushEvent({
+      type: "PermissionAsk",
+      turnID: "t1",
+      stepID: "s2",
+      requestID: "req-2",
+      tool: "Write",
+      input: { file_path: "out.txt" },
+    });
+
+    // Must stay in INSERT so typing "always" does NOT approve Bash for the session!
+    expect(app.getMode()).toBe("INSERT");
+    for (const ev of parseKeyEvents("always")) app.handleKey(ev);
+    expect(responses).toHaveLength(0);
+
+    // Pressing Esc exits INSERT straight into APPROVAL for req-1
+    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+    expect(app.getMode()).toBe("APPROVAL");
+
+    // Stray keys like 'u' (undo) are swallowed in APPROVAL mode
+    app.handleKey({ key: "u", ctrl: false, alt: false, shift: false, raw: "u" });
+    expect(app.getMode()).toBe("APPROVAL");
+    expect(responses).toHaveLength(0);
+
+    // Deny req-1 -> automatically advances to queued req-2
+    app.handleKey({ key: "n", ctrl: false, alt: false, shift: false, raw: "n" });
+    expect(responses).toEqual([{ requestID: "req-1", allow: false }]);
+    expect(app.getMode()).toBe("APPROVAL");
+
+    // Allow req-2 -> returns to NORMAL
+    app.handleKey({ key: "y", ctrl: false, alt: false, shift: false, raw: "y" });
+    expect(responses).toEqual([
+      { requestID: "req-1", allow: false },
+      { requestID: "req-2", allow: true },
+    ]);
+    expect(app.getMode()).toBe("NORMAL");
   });
 });

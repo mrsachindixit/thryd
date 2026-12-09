@@ -44,6 +44,7 @@ out/
 coverage/
 *.tsbuildinfo
 *.tgz
+packages/*/LICENSE
 
 # --- Generated Media & Binaries ---
 demo.gif

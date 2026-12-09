@@ -25,7 +25,10 @@
     "conversation-ui"
   ],
   "type": "module",
-  "files": ["dist/thryd.bundle.cjs", "dist/thryd.bundle.cjs.map", "README.md"],
+  "files": ["dist/thryd.bundle.cjs", "dist/thryd.bundle.cjs.map", "README.md", "LICENSE"],
+  "scripts": {
+    "prepack": "pnpm --dir ../.. run build"
+  },
   "bin": {
     "thryd": "./dist/thryd.bundle.cjs"
   },

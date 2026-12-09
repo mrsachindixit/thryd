@@ -26,6 +26,95 @@ function makeStyleKey(style?: TextStyle): string {
  * Deterministic 2D character-cell screen buffer with line/cell differential ANSI output
  * and synchronized CSI 2026 updates.
  */
+/**
+ * Strip untrusted ANSI/OSC/DCS/C0/C1 terminal control sequences and expand tabs
+ * so arbitrary agent output or crafted transcripts can never inject escape codes
+ * into the user's terminal.
+ */
+export function sanitizeTerminalText(text: string): string {
+  if (!text) return "";
+  const len = text.length;
+  let needsClean = false;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
+      needsClean = true;
+      break;
+    }
+  }
+  if (!needsClean) return text;
+  let out = "";
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x1b) {
+      // Skip ESC sequences: OSC (]), CSI ([), DCS/SOS/PM/APC (P, X, ^, _), or 2-byte ESC
+      const next = i + 1 < len ? text.charCodeAt(i + 1) : -1;
+      if (next === 0x5d) {
+        // OSC: ESC ] ... (BEL or ESC \)
+        i += 2;
+        while (i < len) {
+          const c = text.charCodeAt(i);
+          if (c === 0x07) break;
+          if (c === 0x1b && i + 1 < len && text.charCodeAt(i + 1) === 0x5c) {
+            i++;
+            break;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (next === 0x5b) {
+        // CSI: ESC [ [0x30-0x3f]* [0x20-0x2f]* [0x40-0x7e]
+        i += 2;
+        while (i < len) {
+          const c = text.charCodeAt(i);
+          if (c >= 0x40 && c <= 0x7e) break;
+          i++;
+        }
+        continue;
+      }
+      if (next === 0x50 || next === 0x58 || next === 0x5e || next === 0x5f) {
+        // DCS / SOS / PM / APC: terminated by ST (ESC \)
+        i += 2;
+        while (i < len) {
+          if (text.charCodeAt(i) === 0x1b && i + 1 < len && text.charCodeAt(i + 1) === 0x5c) {
+            i++;
+            break;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (next >= 0x40 && next <= 0x5f) {
+        i++;
+      }
+      continue;
+    }
+    if (code === 0x09) {
+      out += "  ";
+      continue;
+    }
+    if (code === 0x0a || code === 0x0d) {
+      out += text[i]!;
+      continue;
+    }
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
+      continue;
+    }
+    out += text[i]!;
+  }
+  return out;
+}
+
+function sanitizeCellChar(ch: string): string {
+  if (!ch || ch.length === 0) return " ";
+  const code = ch.charCodeAt(0);
+  if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
+    return " ";
+  }
+  return ch;
+}
+
 export class ScreenBuffer {
   readonly width: number;
   readonly height: number;
@@ -58,20 +147,21 @@ export class ScreenBuffer {
 
   setCell(x: number, y: number, ch: string, style?: TextStyle): void {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return;
-    this.cells[y * this.width + x] = { ch, styleKey: makeStyleKey(style) };
+    this.cells[y * this.width + x] = { ch: sanitizeCellChar(ch), styleKey: makeStyleKey(style) };
   }
 
   writeText(x: number, y: number, text: string, style?: TextStyle, maxWidth?: number): number {
     if (y < 0 || y >= this.height) return 0;
+    const safe = sanitizeTerminalText(text);
     const styleKey = makeStyleKey(style);
     const limit = maxWidth !== undefined ? Math.min(this.width, x + maxWidth) : this.width;
     let col = x;
 
-    for (const ch of text) {
+    for (const ch of safe) {
       if (col >= limit) break;
       if (ch === "\n" || ch === "\r") continue;
       if (col >= 0) {
-        this.cells[y * this.width + col] = { ch, styleKey };
+        this.cells[y * this.width + col] = { ch: sanitizeCellChar(ch), styleKey };
       }
       col++;
     }

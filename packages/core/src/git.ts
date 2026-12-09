@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -39,6 +39,16 @@ async function runGit(
 
 function sanitizeRefSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "default";
+}
+
+async function getRepoRoot(cwd: string): Promise<string | null> {
+  try {
+    const { stdout } = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
+    const root = stdout.trim();
+    return root ? resolve(root) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Check if cwd is inside a git worktree and return branch + dirty status. */
@@ -79,24 +89,25 @@ export async function createGitSnapshot(
   const tempIndex = join(tempDir, "index");
 
   try {
-    const { stdout: gitDirOut } = await runGit(cwd, ["rev-parse", "--git-dir"]);
-    const gitDir = join(cwd, gitDirOut.trim());
+    const repoRoot = (await getRepoRoot(cwd)) ?? cwd;
+    const { stdout: gitDirOut } = await runGit(repoRoot, ["rev-parse", "--git-dir"]);
+    const gitDir = resolve(repoRoot, gitDirOut.trim());
     const realIndex = join(gitDir, "index");
     if (existsSync(realIndex)) {
       copyFileSync(realIndex, tempIndex);
     }
 
     const env = { GIT_INDEX_FILE: tempIndex };
-    await runGit(cwd, ["add", "-A"], env);
-    const { stdout: treeOut } = await runGit(cwd, ["write-tree"], env);
+    await runGit(repoRoot, ["add", "-A"], env);
+    const { stdout: treeOut } = await runGit(repoRoot, ["write-tree"], env);
     const tree = treeOut.trim();
     if (!tree) return null;
 
     const message = `thryd snapshot ${sessionID} ${turnID} (${phase})`;
-    const { stdout: commitOut } = await runGit(cwd, ["commit-tree", tree, "-m", message]);
+    const { stdout: commitOut } = await runGit(repoRoot, ["commit-tree", tree, "-m", message]);
     const commit = commitOut.trim();
     const ref = `refs/thryd/${sanitizeRefSegment(sessionID)}/${sanitizeRefSegment(turnID)}-${phase}`;
-    await runGit(cwd, ["update-ref", ref, commit]);
+    await runGit(repoRoot, ["update-ref", ref, commit]);
     return { ref, tree, commit };
   } catch {
     return null;
@@ -112,7 +123,14 @@ export async function getTreeDiff(
   afterTree: string,
 ): Promise<string> {
   try {
-    const { stdout } = await runGit(cwd, ["diff", "--no-ext-diff", beforeTree, afterTree]);
+    const repoRoot = (await getRepoRoot(cwd)) ?? cwd;
+    const { stdout } = await runGit(repoRoot, [
+      "diff",
+      "--no-ext-diff",
+      "--binary",
+      beforeTree,
+      afterTree,
+    ]);
     return stdout;
   } catch {
     return "";
@@ -126,7 +144,8 @@ export async function getChangedFiles(
   afterTree: string,
 ): Promise<string[]> {
   try {
-    const { stdout } = await runGit(cwd, ["diff", "--name-only", beforeTree, afterTree]);
+    const repoRoot = (await getRepoRoot(cwd)) ?? cwd;
+    const { stdout } = await runGit(repoRoot, ["diff", "--name-only", beforeTree, afterTree]);
     return stdout
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -138,16 +157,28 @@ export async function getChangedFiles(
 
 /**
  * Safely revert only the changes introduced by a single turn.
- * Checks applicability cleanly first (`git apply --check --reverse`) and refuses
- * with conflict details if later turns touched overlapping lines.
+ * Checks applicability cleanly first (`git apply --check --reverse`) from the
+ * repository root and refuses with conflict details if later turns touched overlapping lines.
  */
 export async function revertTurnDiff(
   cwd: string,
   beforeTree: string,
   afterTree: string,
 ): Promise<RevertResult> {
-  const diff = await getTreeDiff(cwd, beforeTree, afterTree);
-  const filesAffected = await getChangedFiles(cwd, beforeTree, afterTree);
+  const repoRoot = (await getRepoRoot(cwd)) ?? cwd;
+  const [diffRes, filesRes] = await Promise.all([
+    runGit(repoRoot, ["diff", "--no-ext-diff", "--binary", beforeTree, afterTree]).catch(() => ({
+      stdout: "",
+    })),
+    runGit(repoRoot, ["diff", "--name-only", beforeTree, afterTree]).catch(() => ({
+      stdout: "",
+    })),
+  ]);
+  const diff = diffRes.stdout;
+  const filesAffected = filesRes.stdout
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
   if (!diff.trim()) {
     return { ok: true, filesAffected: [] };
   }
@@ -159,7 +190,7 @@ export async function revertTurnDiff(
     writeFileSync(patchFile, diff, "utf8");
 
     try {
-      await runGit(cwd, ["apply", "--check", "--reverse", patchFile]);
+      await runGit(repoRoot, ["apply", "--check", "--reverse", patchFile]);
     } catch (err) {
       const stderr =
         err && typeof err === "object" && "stderr" in err ? String(err.stderr) : String(err);
@@ -170,7 +201,7 @@ export async function revertTurnDiff(
       };
     }
 
-    await runGit(cwd, ["apply", "--reverse", patchFile]);
+    await runGit(repoRoot, ["apply", "--reverse", patchFile]);
     return { ok: true, filesAffected };
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
