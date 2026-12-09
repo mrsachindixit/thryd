@@ -222,6 +222,15 @@ export class ThrydApp {
   private mouseCaptureEnabled = true;
   private lastQuitPressTime = 0;
   private lastBodyRange = { startY: 2, bodyH: 10, maxScroll: 0 };
+  private lastRenderedBuf: ScreenBuffer | null = null;
+  private mouseDrag: {
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    dragging: boolean;
+  } | null = null;
+  private selection: { startX: number; startY: number; endX: number; endY: number } | null = null;
 
   // Input / command / search buffers
   private countPrefix = "";
@@ -651,6 +660,25 @@ export class ThrydApp {
       this.renderEmptyWelcome(buf, headerRows, bodyHeight, width);
     }
 
+    // 2c. Paint live mouse drag text selection in VS Code selection blue
+    if (this.selection) {
+      const { r1, c1, r2, c2 } = this.getNormalizedSelection(this.selection);
+      const minY = headerRows;
+      const maxY = headerRows + bodyHeight - 1;
+      for (let sy = Math.max(minY, r1); sy <= Math.min(maxY, r2); sy++) {
+        const startCol = Math.max(1, sy === r1 ? c1 : 1);
+        const endCol = Math.min(width - 2, sy === r2 ? c2 : width - 2);
+        for (let sx = startCol; sx <= endCol; sx++) {
+          const existing = buf.getCell(sx, sy);
+          buf.setCell(sx, sy, existing?.ch ?? " ", {
+            fg: this.theme.selectionFg,
+            bg: this.theme.selectionBg,
+            bold: true,
+          });
+        }
+      }
+    }
+
     // Optional overlay / drawer rendering inside body
     if (this.drawer) {
       this.renderDrawer(buf, headerRows, bodyHeight, width);
@@ -799,6 +827,7 @@ export class ThrydApp {
       });
     }
 
+    this.lastRenderedBuf = buf;
     return buf;
   }
 
@@ -830,11 +859,47 @@ export class ThrydApp {
     return "[↑↓] scroll [←→/Click] fold [Ctrl+F] search [i] type [q] quit";
   }
 
+  private getNormalizedSelection(sel: {
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  }): { r1: number; c1: number; r2: number; c2: number } {
+    if (sel.startY < sel.endY || (sel.startY === sel.endY && sel.startX <= sel.endX)) {
+      return { r1: sel.startY, c1: sel.startX, r2: sel.endY, c2: sel.endX };
+    }
+    return { r1: sel.endY, c1: sel.endX, r2: sel.startY, c2: sel.startX };
+  }
+
+  private extractSelectedText(sel: {
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  }): string {
+    const buf = this.lastRenderedBuf;
+    if (!buf) return "";
+    const { r1, c1, r2, c2 } = this.getNormalizedSelection(sel);
+    const minY = this.lastBodyRange.startY;
+    const maxY = this.lastBodyRange.startY + this.lastBodyRange.bodyH - 1;
+    const lines: string[] = [];
+    for (let sy = Math.max(minY, r1); sy <= Math.min(maxY, r2); sy++) {
+      const startCol = Math.max(1, sy === r1 ? c1 : 1);
+      const endCol = Math.min(buf.width - 2, sy === r2 ? c2 : buf.width - 2);
+      let line = "";
+      for (let sx = startCol; sx <= endCol; sx++) {
+        line += buf.getCell(sx, sy)?.ch ?? " ";
+      }
+      lines.push(line.replace(/\s+$/, ""));
+    }
+    return lines.join("\n").trim();
+  }
+
   private renderTopMenuBar(buf: ScreenBuffer, width: number): void {
     const y = 1;
-    buf.fillRow(y, " ", { bg: this.theme.statusBg });
-    buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border });
-    buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
+    buf.fillRow(y, " ", { bg: this.theme.menuBg });
+    buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border, bg: this.theme.menuBg });
+    buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border, bg: this.theme.menuBg });
 
     const downCaret = this.glyphs.vert === "|" ? "v" : "▾";
     const activeBackend = this.getSession().backend;
@@ -867,24 +932,30 @@ export class ThrydApp {
         (item.id === "highlights" && this.highlightsOpen) ||
         (item.id === "help" && this.helpOpen);
 
-      const fg =
-        item.id === "quit"
-          ? this.theme.error
-          : isActive
-            ? this.theme.inputAccent
-            : item.id === "highlights"
-              ? this.theme.warning
-              : item.id === "sessions"
-                ? this.theme.accent
-                : this.theme.fg;
-      const bg = isActive ? this.theme.selectedBg : this.theme.statusBg;
+      const colorMap: Record<TopMenuId, string> = {
+        sessions: this.theme.accent,
+        search: this.theme.menuSearch,
+        highlights: this.theme.warning,
+        commands: this.theme.menuCommands,
+        mode: this.permissionMode === "plan" ? this.theme.menuView : this.theme.success,
+        tools: this.theme.menuTools,
+        view: this.theme.menuView,
+        help: this.theme.fg,
+        quit: this.theme.error,
+      };
+      const fg = isActive ? this.theme.selectionFg : colorMap[item.id];
+      const bg = isActive
+        ? this.theme.menuActiveBg
+        : item.id === "sessions"
+          ? this.theme.menuSessionsBg
+          : this.theme.menuBg;
 
-      buf.writeText(cx, y, padded, { fg, bg, bold: isActive || item.id === "sessions" });
+      buf.writeText(cx, y, padded, { fg, bg, bold: isActive || item.id !== "help" });
       this.menuBarHitboxes.push({ id: item.id, x0: cx, x1: cx + padded.length - 1 });
       cx += padded.length;
       const nextEntry = entries[i + 1];
       if (nextEntry && cx + 1 + nextEntry.label.length + 2 <= width - 1) {
-        buf.writeText(cx, y, this.glyphs.vert, { fg: this.theme.border, bg: this.theme.statusBg });
+        buf.writeText(cx, y, this.glyphs.vert, { fg: this.theme.border, bg: this.theme.menuBg });
         cx += 1;
       }
     }
@@ -1166,15 +1237,22 @@ export class ThrydApp {
       view: "View & Themes (Enter: apply · Esc: close)",
     };
 
+    const titleColorMap: Record<DropdownMenuId, string> = {
+      commands: this.theme.menuCommands,
+      mode: this.theme.success,
+      tools: this.theme.menuTools,
+      view: this.theme.menuView,
+    };
+
     const boxH = maxItems + 2;
     for (let i = 0; i < boxH && y0 + i < startY + bodyH; i++) {
-      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.menuBg });
     }
     buf.writeText(
       x0 + 2,
       y0,
       titleMap[menu.id],
-      { fg: this.theme.accent, bg: this.theme.statusBg, bold: true },
+      { fg: titleColorMap[menu.id], bg: this.theme.menuBg, bold: true },
       boxW - 4,
     );
 
@@ -1184,7 +1262,7 @@ export class ThrydApp {
       const item = menu.items[idx];
       if (!item) break;
       const isSel = idx === menu.selected;
-      const rowBg = isSel ? this.theme.selectedBg : this.theme.statusBg;
+      const rowBg = isSel ? this.theme.menuActiveBg : this.theme.menuBg;
       const rowY = y0 + 1 + i;
       if (isSel) {
         buf.writeText(x0, rowY, " ".repeat(boxW), { bg: rowBg });
@@ -1195,12 +1273,12 @@ export class ThrydApp {
         x0 + 2,
         rowY,
         item.label,
-        { fg: isSel ? this.theme.fg : this.theme.muted, bg: rowBg, bold: isSel },
+        { fg: isSel ? this.theme.selectionFg : this.theme.fg, bg: rowBg, bold: isSel },
         labelMax,
       );
       if (hint) {
         buf.writeText(x0 + boxW - 2 - hint.length, rowY, hint, {
-          fg: this.theme.inputAccent,
+          fg: isSel ? this.theme.warning : this.theme.muted,
           bg: rowBg,
         });
       }
@@ -1841,8 +1919,17 @@ export class ThrydApp {
       return;
     }
 
-    // Ctrl+C handling: clear unsent INSERT text first, or interrupt running turn, or double Ctrl+C to quit
+    // Ctrl+C handling: copy active drag selection first, or clear unsent INSERT text, or interrupt running turn, or double Ctrl+C to quit
     if (ev.ctrl && ev.key === "c") {
+      if (this.selection) {
+        const text = this.extractSelectedText(this.selection);
+        this.selection = null;
+        if (text) {
+          copyToClipboard(text);
+          this.statusToast = `✓ Copied ${text.length} char(s) to clipboard`;
+          return;
+        }
+      }
       const now = Date.now();
       if (this.mode === "INSERT" && this.inputBuffer.length > 0) {
         this.inputBuffer = "";
@@ -2070,16 +2157,18 @@ export class ThrydApp {
   private handleMouse(ev: KeyEvent): void {
     const m = ev.mouse!;
     if (m.button === "wheelUp") {
+      this.selection = null;
       this.followMode = false;
       this.scrollTop = Math.max(0, this.scrollTop - 3);
       return;
     }
     if (m.button === "wheelDown") {
+      this.selection = null;
       this.followMode = false;
       this.scrollTop = Math.min(this.lastBodyRange.maxScroll, this.scrollTop + 3);
       return;
     }
-    // Right-click: paste into prompt in INSERT mode (or prompt bar), copy focused reply/step in NORMAL mode
+    // Right-click: paste into prompt in INSERT mode (or prompt bar), copy selection/focused text in NORMAL mode
     if (m.button === "right" && !m.release) {
       if (!this.readOnly && this.backend && (this.mode === "INSERT" || m.y === this.height - 2)) {
         this.mode = "INSERT";
@@ -2092,6 +2181,14 @@ export class ThrydApp {
         }
         return;
       }
+      if (this.selection) {
+        const text = this.extractSelectedText(this.selection);
+        if (text) {
+          copyToClipboard(text);
+          this.statusToast = `✓ Copied ${text.length} char(s) to clipboard`;
+          return;
+        }
+      }
       const clickedRow = this.scrollTop + Math.max(0, m.y - 2);
       const row = this.cachedLayout.rows[clickedRow];
       if (row?.focusId) {
@@ -2101,9 +2198,60 @@ export class ThrydApp {
       this.yankFocused(false);
       return;
     }
+    // Left-button drag motion: live VS Code text selection highlight
+    if (m.button === "left" && m.drag && !m.release) {
+      if (this.mouseDrag) {
+        this.mouseDrag.curX = m.x;
+        this.mouseDrag.curY = m.y;
+        if (m.x !== this.mouseDrag.startX || m.y !== this.mouseDrag.startY) {
+          this.mouseDrag.dragging = true;
+          this.selection = {
+            startX: this.mouseDrag.startX,
+            startY: this.mouseDrag.startY,
+            endX: m.x,
+            endY: m.y,
+          };
+        }
+      }
+      return;
+    }
+    // Left-button release: finish drag-select & auto-copy, OR execute genuine single click-to-fold!
+    if (m.button === "left" && m.release) {
+      if (!this.mouseDrag) return;
+      const drag = this.mouseDrag;
+      this.mouseDrag = null;
+      if (drag.dragging || m.x !== drag.startX || m.y !== drag.startY) {
+        this.selection = {
+          startX: drag.startX,
+          startY: drag.startY,
+          endX: m.x,
+          endY: m.y,
+        };
+        const selected = this.extractSelectedText(this.selection);
+        if (selected) {
+          copyToClipboard(selected);
+          this.statusToast = `✓ Copied ${selected.length} char(s) to clipboard`;
+        }
+        return;
+      }
+      // Single click at same cell -> focus & toggle stage/reply cleanly
+      this.selection = null;
+      const clickedRow = this.scrollTop + Math.max(0, m.y - 2);
+      const row = this.cachedLayout.rows[clickedRow];
+      if (row?.focusId) {
+        const idx = this.cachedLayout.focusTargets.findIndex((f) => f.id === row.focusId);
+        if (idx !== -1) {
+          this.focusedIdx = idx;
+          this.followMode = false;
+          this.activateFocused();
+        }
+      }
+      return;
+    }
     if (m.button === "left" && !m.release) {
       // Top menu bar click (row y = 1)
       if (m.y === 1) {
+        this.selection = null;
         const hit = this.menuBarHitboxes.find((h) => m.x >= h.x0 && m.x <= h.x1);
         if (hit) {
           this.openTopMenu(hit.id);
@@ -2112,6 +2260,7 @@ export class ThrydApp {
       }
       // Click inside or outside an open dropdown menu
       if (this.activeMenu) {
+        this.selection = null;
         const menu = this.activeMenu;
         const maxItems = Math.min(menu.items.length, Math.max(2, this.height - 6), 10);
         const scrollStart = Math.max(0, menu.selected - maxItems + 1);
@@ -2137,6 +2286,7 @@ export class ThrydApp {
         m.y >= this.lastBodyRange.startY &&
         m.y < this.lastBodyRange.startY + this.lastBodyRange.bodyH
       ) {
+        this.selection = null;
         this.followMode = false;
         const { startY, bodyH, maxScroll } = this.lastBodyRange;
         if (m.y === startY) {
@@ -2152,19 +2302,13 @@ export class ThrydApp {
       }
       // Clicking the docked bottom prompt bar enters INSERT mode
       if (!this.readOnly && this.backend && m.y === this.height - 2) {
+        this.selection = null;
         this.mode = "INSERT";
         return;
       }
-      const clickedRow = this.scrollTop + Math.max(0, m.y - 2);
-      const row = this.cachedLayout.rows[clickedRow];
-      if (row?.focusId) {
-        const idx = this.cachedLayout.focusTargets.findIndex((f) => f.id === row.focusId);
-        if (idx !== -1) {
-          this.focusedIdx = idx;
-          this.followMode = false;
-          this.activateFocused();
-        }
-      }
+      // Inside thread body: defer click-to-expand until mouse-up so click-and-drag selects text cleanly!
+      this.selection = null;
+      this.mouseDrag = { startX: m.x, startY: m.y, curX: m.x, curY: m.y, dragging: false };
     }
   }
 
@@ -2572,6 +2716,10 @@ export class ThrydApp {
   }
 
   private handleNormalKey(ev: KeyEvent): void {
+    if (ev.key === "escape" && this.selection) {
+      this.selection = null;
+      return;
+    }
     // Handle multi-key prefixes: g..., z..., m{a-z}, '{a-z}
     if (this.pendingKey === "g") {
       this.pendingKey = "";
@@ -3171,12 +3319,20 @@ export class ThrydApp {
   }
 
   private yankFocused(fullTurn: boolean): void {
+    if (!fullTurn && this.selection) {
+      const selected = this.extractSelectedText(this.selection);
+      if (selected) {
+        copyToClipboard(selected);
+        this.statusToast = `✓ Copied ${selected.length} char(s) to clipboard`;
+        return;
+      }
+    }
     const text = this.getFocusedText(fullTurn);
     if (!text) return;
     copyToClipboard(text);
     this.statusToast = fullTurn
-      ? `Copied turn as Markdown (${text.length} chars)`
-      : `Copied ${text.length} chars to clipboard`;
+      ? `✓ Copied turn as Markdown (${text.length} chars)`
+      : `✓ Copied ${text.length} chars to clipboard`;
   }
 
   private runPipeCommand(cmd: string): void {

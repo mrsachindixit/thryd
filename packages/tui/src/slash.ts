@@ -215,11 +215,17 @@ export function buildSlashCommandCatalog(
     add(item);
   }
 
-  // 3. Project & user custom slash commands / skills (read-only)
+  // 3. Project & user custom slash commands / skills across all CLIs (read-only)
   const home = homedir();
   const safeCwd = cwd && cwd !== "." ? cwd : "";
   if (safeCwd) {
     for (const item of discoverMarkdownCommands(join(safeCwd, ".claude", "commands"), "project")) {
+      add(item);
+    }
+    for (const item of discoverMarkdownCommands(
+      join(safeCwd, ".opencode", "commands"),
+      "project",
+    )) {
       add(item);
     }
     for (const item of discoverSkillCommands(join(safeCwd, ".agents", "skills"), "skill")) {
@@ -227,6 +233,15 @@ export function buildSlashCommandCatalog(
     }
   }
   for (const item of discoverMarkdownCommands(join(home, ".claude", "commands"), "user")) {
+    add(item);
+  }
+  for (const item of discoverMarkdownCommands(
+    join(home, ".config", "opencode", "commands"),
+    "user",
+  )) {
+    add(item);
+  }
+  for (const item of discoverSkillCommands(join(home, ".agents", "skills"), "skill")) {
     add(item);
   }
   for (const item of discoverSkillCommands(join(home, ".gemini", "config", "skills"), "skill")) {

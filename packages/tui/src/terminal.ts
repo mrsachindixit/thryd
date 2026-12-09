@@ -28,15 +28,30 @@ export function pasteFromClipboard(): string {
   }
 }
 
-/** Copy text using OSC 52 and native OS clipboard fallback. */
+/** Copy text using OSC 52 and native OS clipboard (UTF-16LE BOM for Windows clip.exe). */
 export function copyToClipboard(text: string): void {
-  // OSC 52
+  // OSC 52 (works over SSH/tmux/modern terminals)
   const b64 = Buffer.from(text, "utf8").toString("base64");
   if (process.stdout.isTTY) {
     process.stdout.write(`\x1b]52;c;${b64}\x07`);
   }
 
-  // Native fallback
+  // Native OS clipboard
+  if (process.platform === "win32") {
+    try {
+      const utf16leBom = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+      execFileSync("clip", [], {
+        input: utf16leBom,
+        stdio: ["pipe", "ignore", "ignore"],
+        windowsHide: true,
+        timeout: 1500,
+      });
+      return;
+    } catch {
+      // Fallback to async execFile if sync timed out or denied
+    }
+  }
+
   const cmd =
     process.platform === "win32"
       ? { bin: "clip", args: [] }
@@ -104,11 +119,11 @@ export class TerminalHost {
     };
   }
 
-  /** Toggle SGR mouse tracking so users can switch between clickable menus and raw terminal drag-select. */
+  /** Toggle SGR mouse tracking (click + button-drag) so users can switch between clickable menus and raw terminal drag-select. */
   setMouseCapture(enabled: boolean): void {
     this.mouseEnabled = enabled;
     if (!this.active) return;
-    process.stdout.write(enabled ? "\x1b[?1000;1006h" : "\x1b[?1000;1006l");
+    process.stdout.write(enabled ? "\x1b[?1000;1002;1006h" : "\x1b[?1000;1002;1006l");
   }
 
   isMouseCaptureEnabled(): boolean {
@@ -139,8 +154,8 @@ export class TerminalHost {
     }
     process.on("exit", this.cleanupBound);
 
-    // Enter alternate screen, hide cursor, enable SGR mouse + bracketed paste
-    process.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000;1006h\x1b[?2004h\x1b[2J\x1b[H");
+    // Enter alternate screen, hide cursor, enable SGR mouse (click + drag) + bracketed paste
+    process.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000;1002;1006h\x1b[?2004h\x1b[2J\x1b[H");
   }
 
   render(next: ScreenBuffer): void {
@@ -156,7 +171,7 @@ export class TerminalHost {
       fn();
       return;
     }
-    process.stdout.write("\x1b[?2004l\x1b[?1000;1006l\x1b[?25h\x1b[?1049l");
+    process.stdout.write("\x1b[?2004l\x1b[?1000;1002;1006l\x1b[?25h\x1b[?1049l");
     if (process.stdin.isTTY) {
       process.stdin.setRawMode(false);
     }
@@ -168,7 +183,7 @@ export class TerminalHost {
       }
       process.stdout.write(
         this.mouseEnabled
-          ? "\x1b[?1049h\x1b[?25l\x1b[?1000;1006h\x1b[?2004h"
+          ? "\x1b[?1049h\x1b[?25l\x1b[?1000;1002;1006h\x1b[?2004h"
           : "\x1b[?1049h\x1b[?25l\x1b[?2004h",
       );
       this.prevBuffer = null;
@@ -193,6 +208,6 @@ export class TerminalHost {
       }
     }
     process.stdin.pause();
-    process.stdout.write("\x1b[?2004l\x1b[?1000;1006l\x1b[?25h\x1b[0m\x1b[?1049l");
+    process.stdout.write("\x1b[?2004l\x1b[?1000;1002;1006l\x1b[?25h\x1b[0m\x1b[?1049l");
   }
 }

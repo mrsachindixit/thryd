@@ -3,6 +3,7 @@ export interface MouseEvent {
   x: number; // 0-based column
   y: number; // 0-based row
   release: boolean;
+  drag?: boolean;
 }
 
 export interface KeyEvent {
@@ -69,20 +70,25 @@ export function parseKeyEvents(data: string): KeyEvent[] {
         const x = Number.parseInt(m[2]!, 10) - 1;
         const y = Number.parseInt(m[3]!, 10) - 1;
         const release = m[4] === "m";
+        const drag = (code & 32) !== 0;
+        const baseBtn = code & 3;
         let button: MouseEvent["button"] = "left";
         if (code === 64) button = "wheelUp";
         else if (code === 65) button = "wheelDown";
-        else if ((code & 3) === 1) button = "middle";
-        else if ((code & 3) === 2) button = "right";
+        else if (baseBtn === 1) button = "middle";
+        else if (baseBtn === 2) button = "right";
         const fullLen = 2 + m[0].length;
-        events.push({
-          key: "mouse",
-          ctrl: false,
-          alt: false,
-          shift: false,
-          raw: data.slice(i, i + fullLen),
-          mouse: { button, x, y, release },
-        });
+        // Ignore pure hover motion with no button held (baseBtn === 3 && drag)
+        if (!(drag && baseBtn === 3)) {
+          events.push({
+            key: "mouse",
+            ctrl: false,
+            alt: false,
+            shift: false,
+            raw: data.slice(i, i + fullLen),
+            mouse: { button, x, y, release, drag },
+          });
+        }
         i += fullLen;
         continue;
       }

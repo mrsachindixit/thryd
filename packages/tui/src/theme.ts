@@ -22,6 +22,15 @@ export interface ThemePalette {
   inputBg: string;
   inputFg: string;
   inputAccent: string;
+  menuBg: string;
+  menuActiveBg: string;
+  menuSessionsBg: string;
+  menuSearch: string;
+  menuCommands: string;
+  menuTools: string;
+  menuView: string;
+  selectionBg: string;
+  selectionFg: string;
 }
 
 export interface GlyphSet {
@@ -109,6 +118,15 @@ export const THEMES: Record<string, ThemePalette> = {
     inputBg: "\x1b[48;2;20;42;56m",
     inputFg: "\x1b[38;2;235;245;255m",
     inputAccent: "\x1b[38;2;166;227;161m",
+    menuBg: "\x1b[48;2;37;39;58m",
+    menuActiveBg: "\x1b[48;2;38;79;120m",
+    menuSessionsBg: "\x1b[48;2;31;58;95m",
+    menuSearch: "\x1b[38;2;148;226;213m",
+    menuCommands: "\x1b[38;2;203;166;247m",
+    menuTools: "\x1b[38;2;250;179;135m",
+    menuView: "\x1b[38;2;116;199;236m",
+    selectionBg: "\x1b[48;2;38;79;120m",
+    selectionFg: "\x1b[38;2;255;255;255m",
   },
   "high-contrast": {
     name: "high-contrast",
@@ -134,6 +152,15 @@ export const THEMES: Record<string, ThemePalette> = {
     inputBg: "\x1b[46m",
     inputFg: "\x1b[30m",
     inputAccent: "\x1b[92m",
+    menuBg: "\x1b[44m",
+    menuActiveBg: "\x1b[46m",
+    menuSessionsBg: "\x1b[40m",
+    menuSearch: "\x1b[96m",
+    menuCommands: "\x1b[95m",
+    menuTools: "\x1b[93m",
+    menuView: "\x1b[94m",
+    selectionBg: "\x1b[104m",
+    selectionFg: "\x1b[30m",
   },
   nord: {
     name: "nord",
@@ -159,6 +186,15 @@ export const THEMES: Record<string, ThemePalette> = {
     inputBg: "\x1b[48;2;36;58;74m",
     inputFg: "\x1b[38;2;236;239;244m",
     inputAccent: "\x1b[38;2;163;190;140m",
+    menuBg: "\x1b[48;2;59;66;82m",
+    menuActiveBg: "\x1b[48;2;67;95;128m",
+    menuSessionsBg: "\x1b[48;2;46;68;92m",
+    menuSearch: "\x1b[38;2;143;188;187m",
+    menuCommands: "\x1b[38;2;180;142;173m",
+    menuTools: "\x1b[38;2;208;135;112m",
+    menuView: "\x1b[38;2;136;192;208m",
+    selectionBg: "\x1b[48;2;67;95;128m",
+    selectionFg: "\x1b[38;2;255;255;255m",
   },
   "ansi-16": {
     name: "ansi-16",
@@ -184,6 +220,15 @@ export const THEMES: Record<string, ThemePalette> = {
     inputBg: "\x1b[42m",
     inputFg: "\x1b[30m",
     inputAccent: "\x1b[92m",
+    menuBg: "\x1b[44m",
+    menuActiveBg: "\x1b[46m",
+    menuSessionsBg: "\x1b[40m",
+    menuSearch: "\x1b[96m",
+    menuCommands: "\x1b[95m",
+    menuTools: "\x1b[93m",
+    menuView: "\x1b[94m",
+    selectionBg: "\x1b[46m",
+    selectionFg: "\x1b[30m",
   },
 };
 
@@ -211,6 +256,15 @@ export const NO_COLOR_THEME: ThemePalette = {
   inputBg: "",
   inputFg: "",
   inputAccent: "",
+  menuBg: "",
+  menuActiveBg: "",
+  menuSessionsBg: "",
+  menuSearch: "",
+  menuCommands: "",
+  menuTools: "",
+  menuView: "",
+  selectionBg: "",
+  selectionFg: "",
 };
 
 export function isNoColorEnv(): boolean {

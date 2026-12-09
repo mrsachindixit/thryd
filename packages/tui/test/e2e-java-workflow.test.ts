@@ -655,4 +655,86 @@ bell = true
       process.env.NO_COLOR = prevNoColor;
     }
   });
+
+  it("supports live click-and-drag text selection + auto-copy without folding, plus colorful IDE menu bar", () => {
+    const prevColorTerm = process.env.COLORTERM;
+    const prevNoColor = process.env.NO_COLOR;
+    process.env.COLORTERM = "truecolor";
+    process.env.NO_COLOR = "";
+
+    try {
+      const app = new ThrydApp({
+        config: structuredClone(DEFAULT_CONFIG),
+        noColor: false,
+        readOnly: true,
+        nowMs: Date.parse("2026-12-09T09:30:00Z"),
+      });
+
+      app.pushEvent({
+        type: "SessionStarted",
+        sessionID: "drag-copy",
+        backend: "claude",
+        model: "claude-sonnet",
+        cwd: "/workspace",
+      });
+      app.pushEvent({
+        type: "UserPrompt",
+        turnID: "t1",
+        text: "Say hello",
+        timestamp: "2026-12-09T09:29:00Z",
+      });
+      app.pushEvent({
+        type: "AssistantText",
+        turnID: "t1",
+        text: "Hello from Claude Code inside thryd!\nSecond line of output.",
+        isFinal: true,
+      });
+      app.pushEvent({
+        type: "TurnCompleted",
+        turnID: "t1",
+        usage: { inputTokens: 50, outputTokens: 20, cacheRead: 0 },
+        durationMs: 500,
+      });
+
+      const buf = app.renderToBuffer(96, 20);
+      const lines = buf.toPlainText().split("\n");
+      const menuRow = lines[1]!;
+
+      // 1. Verify elevated VS Code/Eclipse menu bar background & distinct semantic menu colors
+      const sessCell = buf.getCell(menuRow.indexOf("Sessions"), 1);
+      const searchCell = buf.getCell(menuRow.indexOf("Search"), 1);
+      const cmdCell = buf.getCell(menuRow.indexOf("Commands"), 1);
+      const toolsCell = buf.getCell(menuRow.indexOf("Tools"), 1);
+      expect(sessCell?.styleKey).toContain("\x1b[48;2;31;58;95m"); // Sessions blue pill
+      expect(searchCell?.styleKey).toContain("\x1b[48;2;37;39;58m"); // Elevated menuBg
+      expect(searchCell?.styleKey).not.toBe(cmdCell?.styleKey);
+      expect(cmdCell?.styleKey).not.toBe(toolsCell?.styleKey);
+
+      // 2. Click-and-drag across "Hello from Claude Code" highlights in VS Code selection blue
+      //    and copies on release WITHOUT collapsing the reply!
+      const replyLineIdx = lines.findIndex((l) => l.includes("Hello from Claude Code"));
+      expect(replyLineIdx).toBeGreaterThan(2);
+      const x1 = lines[replyLineIdx]!.indexOf("Hello") + 1; // 1-based SGR
+      const x2 = lines[replyLineIdx]!.indexOf("Code") + 4;
+      const y = replyLineIdx + 1;
+      typeKeys(app, `\x1b[<0;${x1};${y}M`); // mouse down
+      typeKeys(app, `\x1b[<32;${x2};${y}M`); // drag motion
+      const duringDrag = app.renderToBuffer(96, 20);
+      expect(duringDrag.getCell(x1, replyLineIdx)?.styleKey).toContain("\x1b[48;2;38;79;120m");
+      typeKeys(app, `\x1b[<0;${x2};${y}m`); // release -> auto-copies, does NOT fold!
+      const afterDragText = app.renderToBuffer(96, 20).toPlainText();
+      expect(afterDragText).toContain("✓ Copied");
+      expect(afterDragText).toContain("Hello from Claude Code"); // Still expanded!
+
+      // 3. Single click (press + release at same cell) on @claude header folds it cleanly!
+      const headerIdx = lines.findIndex((l) => l.includes("@claude"));
+      const hx = lines[headerIdx]!.indexOf("@claude") + 1;
+      const hy = headerIdx + 1;
+      typeKeys(app, `\x1b[<0;${hx};${hy}M\x1b[<0;${hx};${hy}m`);
+      expect(app.renderToBuffer(96, 20).toPlainText()).toContain("[+] @claude");
+    } finally {
+      process.env.COLORTERM = prevColorTerm;
+      process.env.NO_COLOR = prevNoColor;
+    }
+  });
 });

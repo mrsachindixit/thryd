@@ -142,6 +142,9 @@ async function promptBackendChoice(
   const gold = "\x1b[1;38;2;249;226;175m";
   const bright = "\x1b[1;38;2;205;214;244m";
 
+  let selectedIdx = Math.max(0, available.indexOf(defaultBackend));
+  const rowCount = available.length;
+
   process.stdout.write("\n");
   process.stdout.write(
     `  ${c(border, "╭────────────────────────────────────────────────────────────╮")}\n`,
@@ -155,21 +158,35 @@ async function promptBackendChoice(
   process.stdout.write(
     `  ${c(muted, `Detected ${available.length} coding CLIs on your PATH — pick one to launch:`)}\n\n`,
   );
-  available.forEach((name, idx) => {
-    const isDef = name === defaultBackend;
-    const pointer = isDef ? c(gold, "▸") : " ";
-    const numPill = c(isDef ? gold : muted, `[${idx + 1}]`);
-    const nameStyled = c(BACKEND_COLORS[name], name.padEnd(10));
-    const desc = c(muted, BACKEND_LABELS[name].padEnd(18));
-    const defTag = isDef ? c(gold, "★ default [Enter]") : "";
-    process.stdout.write(`   ${pointer} ${numPill} ${nameStyled} ${desc} ${defTag}\n`);
-  });
-  process.stdout.write(
-    `\n  ${c(bright, `Press 1-${available.length}`)} ${c(muted, "to launch  ·")}  ${c(gold, "Enter")} ${c(muted, `for ${defaultBackend}  ·`)}  ${c(muted, "Esc / q to cancel")}\n`,
-  );
-  process.stdout.write(
-    `  ${c(muted, "Tip: skip this picker anytime with `thryd --backend <name>`")}\n`,
-  );
+
+  const renderRows = (redraw: boolean) => {
+    if (redraw) {
+      process.stdout.write(`\x1b[${rowCount + 3}A`);
+    }
+    available.forEach((name, idx) => {
+      const isSel = idx === selectedIdx;
+      const isDef = name === defaultBackend;
+      const pointer = isSel ? c(gold, "▸") : " ";
+      const numPill = c(isSel ? gold : muted, `[${idx + 1}]`);
+      const nameStyled = c(BACKEND_COLORS[name], name.padEnd(10));
+      const desc = c(isSel ? bright : muted, BACKEND_LABELS[name].padEnd(18));
+      const tag = isSel
+        ? c(gold, isDef ? "★ selected (default) [Enter]" : "▸ selected [Enter]")
+        : isDef
+          ? c(muted, "(last used)")
+          : "";
+      process.stdout.write(`\x1b[2K   ${pointer} ${numPill} ${nameStyled} ${desc} ${tag}\n`);
+    });
+    const chosenName = available[selectedIdx] ?? defaultBackend;
+    process.stdout.write(
+      `\x1b[2K\n\x1b[2K  ${c(bright, "↑/↓")} ${c(muted, "or")} ${c(bright, `1-${available.length}`)} ${c(muted, "to pick  ·")}  ${c(gold, "Enter")} ${c(muted, `to launch ${chosenName}  ·`)}  ${c(muted, "Esc / q to cancel")}\n`,
+    );
+    process.stdout.write(
+      `\x1b[2K  ${c(muted, "Tip: skip this picker anytime with `thryd --backend <name>`")}\n`,
+    );
+  };
+
+  renderRows(false);
 
   return new Promise<BackendName | null>((resolve) => {
     const wasRaw = Boolean((process.stdin as NodeJS.ReadStream & { isRaw?: boolean }).isRaw);
@@ -192,8 +209,18 @@ async function promptBackendChoice(
 
     const onData = (buf: Buffer) => {
       const ch = buf.toString("utf8");
+      if (ch === "\x1b[A" || ch === "k" || ch === "K") {
+        selectedIdx = (selectedIdx - 1 + rowCount) % rowCount;
+        renderRows(true);
+        return;
+      }
+      if (ch === "\x1b[B" || ch === "j" || ch === "J") {
+        selectedIdx = (selectedIdx + 1) % rowCount;
+        renderRows(true);
+        return;
+      }
       if (ch === "\r" || ch === "\n") {
-        finish(defaultBackend);
+        finish(available[selectedIdx] ?? defaultBackend);
         return;
       }
       if (ch === "\x03" || ch === "\x1b" || ch === "q" || ch === "Q") {
