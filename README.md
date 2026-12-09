@@ -68,6 +68,7 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 | **Deep Regex Search & Turn Filtering** | Click **`Search`** (`Ctrl+F` or `/`), `?`, `n`/`N`, `*`, `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
 | **Visual Scrollbar, Expanding Prompt Box, `@file` Autocomplete, Collapsible Replies & Copy/Paste** | Auto-expanding multi-line wrapped prompt box (`@file` workspace path autocomplete, `Shift+Enter`, `Ctrl+V` paste & preserved `Draft:` preview), **`Tab`** switches focus between Chat & Prompt (`Ctrl+↑`/`↓` jumps turns), clickable `▲ █ ▼` scrollbar, click `[−]`/`[+]` (or `←`/`→`) to fold both tool stages AND long `@agent` responses, live click-and-drag auto-copy, safe explicit exit (`Quit`, `Alt+Q`, `/q`, `/exit`, `Ctrl+D`, `:q`); optional Vim accelerators (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one like a modern CLI/IDE (no horizontal prompt clipping, `@file` mentions, no accidental single-key exits, instant drag-to-copy) — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
 | **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
+| **Design Journey (Un-Spun Decision & PR Log)** | Click **`Tools▾ -> Design Journey`** (`Alt+J` / `:journey`), press `a` to add 1-line notes, `e` to export redacted PR Markdown, configure your own `[journey].pivot_keywords` in `config.toml` (plus optional `s` to polish via your active CLI), or CLI `--export-journey journey.md` | After a 30-turn coding session, `git diff` only shows *what* changed and asking the same LLM to recap often smooths over drift and dead ends. `thryd` gives you an independent, deterministic, zero-token black-box timeline of goals, user pivots, failed runs, and verified outcomes — ready to paste into a PR or ADR. |
 | **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
 | **Quickfix File & Error Drawer** | `Ctrl+G` or `:copen` (`Enter` jumps to step, `o` opens file in `$EDITOR` at line) | Instead of hunting file paths and stack traces through chat history, get one Vim-style index of every file touched (`Read`/`Edit`/`Write`) and every failed command across the session. |
 | **Persistent Marks & Multi-Backend Picker** | `m{a-z}` (set bookmark), `'{a-z}` (jump), `:marks`, `Ctrl+P` (fuzzy turn picker; `Tab` switches to sessions across all 4 CLIs) | Instead of losing track of important turns in marathon debugging sessions, bookmark key moments persistently and jump between turns or past sessions from Claude, Pi, OpenCode, and `agy`. |
@@ -79,11 +80,17 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 <tr>
 <td width="50%" align="center">
   <img src="./docs/assets/search-hit.svg" alt="Deep regex search auto-expanding collapsed tool output" width="100%" />
-  <br /><sub><b>Deep <code>/</code> Regex Search</b> — searches prompts, replies, thinking &amp; collapsed steps, auto-expanding hits</sub>
+  <br /><sub><b>Deep <code>Ctrl+F</code> / <code>/</code> Regex Search</b> — searches prompts, replies, thinking &amp; collapsed steps, auto-expanding hits</sub>
 </td>
 <td width="50%" align="center">
   <img src="./docs/assets/approval-card.svg" alt="Inline permission approval card inside active stage" width="100%" />
   <br /><sub><b>Inline Permission Cards</b> — <code>[y]</code> allow once · <code>[a]</code> allow session · <code>[n]</code> deny · <code>[d]</code> inspect</sub>
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center">
+  <img src="./docs/assets/design-journey.svg" alt="Design Journey timeline distilling goals, pivots, blockers, and verified outcomes" width="88%" />
+  <br /><sub><b>Design Journey (<code>Alt+J</code> / <code>Tools▾</code>)</b> — un-spun local decision timeline with configurable <code>[journey].pivot_keywords</code>, 1-line notes, and PR Markdown export</sub>
 </td>
 </tr>
 </table>
@@ -151,8 +158,9 @@ npx thryd --view fixtures/agy-session.jsonl
 npx thryd --view fixtures/pi-session.jsonl
 npx thryd --view fixtures/opencode-session.jsonl
 
-# Or export any transcript to collapsible Markdown or standalone HTML with redaction
+# Or export a transcript (or distilled PR Design Journey) to Markdown / HTML with redaction
 npx thryd --view fixtures/sample-session.jsonl --export thread.html --redact
+npx thryd --view fixtures/real-claude-session.jsonl --export-journey journey.md --redact
 ```
 
 *(If running from a local clone of this repo, substitute `node packages/cli/dist/thryd.bundle.cjs` for `npx thryd` after `pnpm run build`.)*

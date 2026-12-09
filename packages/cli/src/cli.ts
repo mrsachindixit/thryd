@@ -8,7 +8,9 @@ import {
   type BackendName,
   type ThreadSession,
   applyHighlights,
+  buildDesignJourney,
   exportHtml,
+  exportJourneyMarkdown,
   exportMarkdown,
   groupEvents,
   loadConfig,
@@ -26,6 +28,7 @@ export interface ParsedCliArgs {
   permissionMode?: string;
   view?: string;
   exportPath?: string;
+  exportJourneyPath?: string;
   redact: boolean;
   keepOpen: boolean;
   ascii: boolean;
@@ -76,6 +79,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       result.view = argv[++i]!;
     } else if (arg === "--export" && argv[i + 1]) {
       result.exportPath = argv[++i]!;
+    } else if (arg === "--export-journey" && argv[i + 1]) {
+      result.exportJourneyPath = argv[++i]!;
     } else if (arg === "--config" && argv[i + 1]) {
       result.configPath = argv[++i]!;
     } else if (!arg.startsWith("-")) {
@@ -335,6 +340,7 @@ Options:
   --resume, -r <session-id>        Resume an existing session by ID
   --view <session.jsonl|->         Open a transcript read-only ('-' reads stdin)
   --export <file.md|file.html>     Export --view transcript without launching TUI
+  --export-journey <file.md>       Export distilled Design Journey (PR/ADR Markdown)
   --redact                         Redact secrets & outside paths during export
   --keep-open                      Keep sub-threads expanded after turns complete
   --ascii                          Use ASCII box-drawing characters
@@ -439,21 +445,32 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const raw = readTranscriptFile(args.view);
     const session = parseTranscriptAuto(raw, args.backend);
 
-    if (args.exportPath) {
+    if (args.exportPath || args.exportJourneyPath) {
       applyHighlights(session, config.highlights);
-      const output = args.exportPath.endsWith(".html")
-        ? exportHtml(session, {
-            redact: args.redact,
-            projectRoot: cwd,
-            redactPatterns: config.redact.patterns,
-          })
-        : exportMarkdown(session, {
-            redact: args.redact,
-            projectRoot: cwd,
-            redactPatterns: config.redact.patterns,
-          });
       const { writeFileSync } = await import("node:fs");
-      writeFileSync(args.exportPath, output, "utf8");
+      if (args.exportPath) {
+        const output = args.exportPath.endsWith(".html")
+          ? exportHtml(session, {
+              redact: args.redact,
+              projectRoot: cwd,
+              redactPatterns: config.redact.patterns,
+            })
+          : exportMarkdown(session, {
+              redact: args.redact,
+              projectRoot: cwd,
+              redactPatterns: config.redact.patterns,
+            });
+        writeFileSync(args.exportPath, output, "utf8");
+      }
+      if (args.exportJourneyPath) {
+        const journey = buildDesignJourney(session, {}, config.journey.pivot_keywords);
+        const journeyMd = exportJourneyMarkdown(session, journey, {
+          redact: args.redact,
+          projectRoot: cwd,
+          redactPatterns: config.redact.patterns,
+        });
+        writeFileSync(args.exportJourneyPath, journeyMd, "utf8");
+      }
       return 0;
     }
 

@@ -63,6 +63,19 @@ describe("thryd CLI", () => {
       ]);
       expect(code3).toBe(0);
       expect(readFileSync(agyMdOut, "utf8")).toContain("computeBackoff");
+
+      const journeyOut = join(dir, "journey.md");
+      const code4 = await runCli([
+        "--view",
+        join(process.cwd(), "fixtures", "real-claude-session.jsonl"),
+        "--export-journey",
+        journeyOut,
+        "--redact",
+      ]);
+      expect(code4).toBe(0);
+      const journeyMd = readFileSync(journeyOut, "utf8");
+      expect(journeyMd).toContain("# Design Journey");
+      expect(journeyMd).toContain("## Timeline of Key Decisions");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

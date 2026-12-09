@@ -297,6 +297,34 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
   console.log("Generated docs/assets/approval-card.svg");
 }
 
+// 4. Design Journey overlay screenshot — un-spun decision timeline from a real multi-turn session
+{
+  const raw = readFileSync(join(ROOT, "fixtures", "real-claude-session.jsonl"), "utf8");
+  const session = groupEvents(parseClaudeJsonl(raw), { backend: "claude" });
+  const app = new ThrydApp({
+    initialSession: session,
+    config: structuredClone(DEFAULT_CONFIG),
+    readOnly: false,
+    backend: {
+      sendPrompt: () => undefined,
+      interrupt: () => undefined,
+      close: () => undefined,
+    },
+    gitInfo: { isRepo: true, branch: "main", dirty: true },
+    nowMs: FIXED_NOW,
+  });
+  app.renderToBuffer(98, 22);
+  sendKeys(app, "\x1bj"); // Alt+J opens Design Journey
+  const buf = app.renderToBuffer(98, 22);
+  const rendered = renderBufferGroup(buf, {
+    title: "thryd — Design Journey (un-spun decision timeline & PR Markdown export)",
+    badgeText: "JOURNEY",
+    badgeColor: "#cba6f7",
+  });
+  writeFileSync(join(OUT_DIR, "design-journey.svg"), wrapSingleSvg(rendered), "utf8");
+  console.log("Generated docs/assets/design-journey.svg");
+}
+
 // 4. All 4 Coding CLIs Showcase (2x2 TrueColor grid: Claude Code, Pi, OpenCode, agy)
 {
   const cards = [

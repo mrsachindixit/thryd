@@ -42,3 +42,23 @@ auto_expand = true
 
 [redact]
 patterns = ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"]
+
+# Customize pivot phrases that mark architectural decisions in Design Journey (Alt+J)
+[journey]
+pivot_keywords = [
+  "instead",
+  "rather than",
+  "switch to",
+  "don't use",
+  "actually",
+  "let's use",
+  "prefer",
+  "revert",
+  "approach",
+  "architecture",
+  "design",
+  "trade-off",
+  "why not",
+  "stick to",
+  "refactor",
+]

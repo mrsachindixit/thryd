@@ -13,6 +13,7 @@ export interface ThrydState {
   lastBackend?: BackendName;
   promptHistory: string[];
   marksBySession: Record<string, Record<string, MarkTarget>>;
+  annotationsBySession: Record<string, Record<string, string>>;
 }
 
 export function getDefaultStatePath(): string {
@@ -26,7 +27,7 @@ export function getDefaultStatePath(): string {
 
 export function loadState(statePath = getDefaultStatePath()): ThrydState {
   if (!existsSync(statePath)) {
-    return { promptHistory: [], marksBySession: {} };
+    return { promptHistory: [], marksBySession: {}, annotationsBySession: {} };
   }
   try {
     const raw = JSON.parse(readFileSync(statePath, "utf8")) as Partial<ThrydState>;
@@ -37,9 +38,13 @@ export function loadState(statePath = getDefaultStatePath()): ThrydState {
         : [],
       marksBySession:
         raw.marksBySession && typeof raw.marksBySession === "object" ? raw.marksBySession : {},
+      annotationsBySession:
+        raw.annotationsBySession && typeof raw.annotationsBySession === "object"
+          ? raw.annotationsBySession
+          : {},
     };
   } catch {
-    return { promptHistory: [], marksBySession: {} };
+    return { promptHistory: [], marksBySession: {}, annotationsBySession: {} };
   }
 }
 

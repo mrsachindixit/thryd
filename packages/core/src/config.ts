@@ -28,12 +28,17 @@ export interface GitConfig {
   snapshot_max_age_days: number;
 }
 
+export interface JourneyConfig {
+  pivot_keywords: string[];
+}
+
 export interface ThrydConfig {
   ui: UiConfig;
   keymap: Record<string, string>;
   highlights: HighlightRule[];
   redact: RedactConfig;
   git: GitConfig;
+  journey: JourneyConfig;
 }
 
 export const DEFAULT_CONFIG: ThrydConfig = {
@@ -81,6 +86,29 @@ export const DEFAULT_CONFIG: ThrydConfig = {
   git: {
     snapshot_max_age_days: 14,
   },
+  journey: {
+    pivot_keywords: [
+      "instead",
+      "rather than",
+      "switch to",
+      "don't use",
+      "do not use",
+      "actually",
+      "let's use",
+      "prefer",
+      "revert",
+      "change to",
+      "replace with",
+      "approach",
+      "architecture",
+      "design",
+      "trade-off",
+      "why not",
+      "stick to",
+      "separate",
+      "refactor",
+    ],
+  },
 };
 
 /**
@@ -120,6 +148,7 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
   const keymapRaw = (raw.keymap ?? {}) as Record<string, unknown>;
   const redactRaw = (raw.redact ?? {}) as Record<string, unknown>;
   const gitRaw = (raw.git ?? {}) as Record<string, unknown>;
+  const journeyRaw = (raw.journey ?? {}) as Record<string, unknown>;
   const highlightsRaw = Array.isArray(raw.highlights) ? raw.highlights : null;
 
   const keymap: Record<string, string> = {};
@@ -148,6 +177,12 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
     ? redactRaw.patterns.filter((p): p is string => typeof p === "string")
     : DEFAULT_CONFIG.redact.patterns;
 
+  const pivotKeywords = Array.isArray(journeyRaw.pivot_keywords)
+    ? journeyRaw.pivot_keywords.filter(
+        (p): p is string => typeof p === "string" && p.trim().length > 0,
+      )
+    : DEFAULT_CONFIG.journey.pivot_keywords;
+
   return {
     ui: {
       auto_collapse:
@@ -170,6 +205,9 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
         typeof gitRaw.snapshot_max_age_days === "number"
           ? gitRaw.snapshot_max_age_days
           : DEFAULT_CONFIG.git.snapshot_max_age_days,
+    },
+    journey: {
+      pivot_keywords: pivotKeywords,
     },
   };
 }
@@ -234,6 +272,10 @@ export function serializeConfigToml(config: ThrydConfig): string {
   lines.push("");
   lines.push("[git]");
   lines.push(`snapshot_max_age_days = ${config.git.snapshot_max_age_days}`);
+  lines.push("");
+  lines.push("[journey]");
+  const pivots = config.journey.pivot_keywords.map((p) => `"${escapeTomlString(p)}"`).join(", ");
+  lines.push(`pivot_keywords = [${pivots}]`);
   lines.push("");
   return lines.join("\n");
 }

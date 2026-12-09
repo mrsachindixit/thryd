@@ -47,6 +47,12 @@ export const THRYD_SLASH_COMMANDS: readonly SlashCommandItem[] = [
     thrydCommand: "sessions",
   },
   {
+    name: "/thryd-journey",
+    source: "thryd",
+    description: "Open Design Journey timeline (key decisions, notes & PR export)",
+    thrydCommand: "journey",
+  },
+  {
     name: "/thryd-export",
     source: "thryd",
     description: "Export current conversation to Markdown or HTML (:w <file>)",

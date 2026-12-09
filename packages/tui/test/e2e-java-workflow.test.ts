@@ -828,4 +828,71 @@ bell = true
       process.env.NO_COLOR = prevNoColor;
     }
   });
+
+  it("opens Design Journey overlay (Alt+J), supports 1-line annotations, jump-to-turn, and optional LLM polish", () => {
+    const sentPrompts: string[] = [];
+    const app = new ThrydApp({
+      config: structuredClone(DEFAULT_CONFIG),
+      noColor: true,
+      readOnly: false,
+      backend: {
+        sendPrompt: (t) => sentPrompts.push(t),
+        interrupt: () => undefined,
+        close: () => undefined,
+      },
+      nowMs: Date.parse("2026-12-09T10:10:00Z"),
+    });
+
+    app.pushEvent({
+      type: "SessionStarted",
+      sessionID: "journey-live",
+      backend: "claude",
+      model: "claude-sonnet",
+      cwd: "/workspace",
+    });
+    app.pushEvent({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Create HelloWorld.java",
+      timestamp: "2026-12-09T10:05:00Z",
+    });
+    app.pushEvent({
+      type: "AssistantText",
+      turnID: "t1",
+      text: "Created HelloWorld.java.",
+      isFinal: true,
+    });
+    app.pushEvent({
+      type: "UserPrompt",
+      turnID: "t2",
+      text: "Actually instead of System.out, let's use a Logger class",
+      timestamp: "2026-12-09T10:06:00Z",
+    });
+    app.pushEvent({
+      type: "AssistantText",
+      turnID: "t2",
+      text: "Refactored to java.util.logging.Logger.",
+      isFinal: true,
+    });
+
+    // Exit INSERT mode, then open Design Journey via Alt+J
+    typeKeys(app, "\x1b");
+    typeKeys(app, "\x1bj");
+    const jView = app.renderToBuffer(100, 24).toPlainText();
+    expect(jView).toContain("Design Journey");
+    expect(jView).toContain("[GOAL]");
+    expect(jView).toContain("Create HelloWorld.java");
+
+    // Add a 1-line human annotation with 'a' -> type note -> Enter
+    typeKeys(app, "aKeep zero external logging deps\r");
+    expect(app.renderToBuffer(100, 24).toPlainText()).toContain(
+      "Note: Keep zero external logging deps",
+    );
+
+    // Press 's' to send the distilled Design Journey to the active CLI for optional PR polish
+    typeKeys(app, "s");
+    expect(sentPrompts).toHaveLength(1);
+    expect(sentPrompts[0]).toContain("Design Journey");
+    expect(sentPrompts[0]).toContain("Keep zero external logging deps");
+  });
 });

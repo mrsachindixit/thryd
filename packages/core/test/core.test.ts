@@ -7,9 +7,12 @@ import {
   type AgentEvent,
   TurnGrouper,
   applyHighlights,
+  buildDesignJourney,
+  buildJourneyLlmPrompt,
   buildQuickfixList,
   createGitSnapshot,
   exportHtml,
+  exportJourneyMarkdown,
   exportMarkdown,
   filterTurns,
   formatStepSummary,
@@ -315,5 +318,127 @@ describe("@thryd/core", () => {
     applyHighlights(sess, cfg.highlights);
     expect(getHighlightedSteps(sess.turns[0]!)).toHaveLength(1);
     expect(shouldAutoExpandTurn(sess.turns[0]!)).toBe(true);
+  });
+
+  it("distills a multi-turn session into a Design Journey with annotations, PR export, and LLM prompt", () => {
+    const grouper = new TurnGrouper({ sessionID: "dj-1", backend: "claude", cwd: "/repo" });
+    // Turn 1: Goal
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Add rate limiting middleware",
+      timestamp: "2026-12-09T10:00:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s1",
+      tool: "Write",
+      input: { file_path: "src/middleware/rate.ts" },
+      timestamp: "2026-12-09T10:00:01Z",
+    });
+    grouper.push({
+      type: "AssistantText",
+      turnID: "t1",
+      text: "Added initial Redis rate limiter.",
+      isFinal: true,
+    });
+    // Turn 2: Routine read-only Q&A (should be skipped as noise!)
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t2",
+      text: "What port is default?",
+      timestamp: "2026-12-09T10:01:00Z",
+    });
+    grouper.push({ type: "AssistantText", turnID: "t2", text: "Port 3000.", isFinal: true });
+    // Turn 3: Design Pivot!
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t3",
+      text: "Actually instead of Redis, let's use an in-memory token bucket to keep zero deps",
+      timestamp: "2026-12-09T10:02:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t3",
+      stepID: "s3",
+      tool: "Edit",
+      input: { file_path: "src/middleware/rate.ts" },
+      timestamp: "2026-12-09T10:02:01Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t3",
+      stepID: "s3b",
+      tool: "Bash",
+      input: { command: "npm test" },
+      timestamp: "2026-12-09T10:02:02Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t3",
+      stepID: "s3b",
+      output: "FAIL rate.test.ts",
+      isError: true,
+      exitCode: 1,
+    });
+    grouper.push({
+      type: "AssistantText",
+      turnID: "t3",
+      text: "Switched to token bucket; one burst test failed.",
+      isFinal: true,
+    });
+    // Turn 4: Verified Outcome
+    grouper.push({
+      type: "UserPrompt",
+      turnID: "t4",
+      text: "Fix the burst edge case and re-run tests",
+      timestamp: "2026-12-09T10:03:00Z",
+    });
+    grouper.push({
+      type: "ToolCall",
+      turnID: "t4",
+      stepID: "s4",
+      tool: "Bash",
+      input: { command: "npm test" },
+      timestamp: "2026-12-09T10:03:01Z",
+    });
+    grouper.push({
+      type: "ToolResult",
+      turnID: "t4",
+      stepID: "s4",
+      output: "PASS (12 passed)",
+      isError: false,
+      exitCode: 0,
+    });
+    grouper.push({
+      type: "AssistantText",
+      turnID: "t4",
+      text: "Fixed burst math and all 12 tests pass.",
+      isFinal: true,
+    });
+
+    const session = grouper.getSession();
+    const journey = buildDesignJourney(session, {
+      t3: "Chose zero-dependency token bucket over Redis",
+    });
+
+    expect(journey.totalTurns).toBe(4);
+    expect(journey.milestones.map((m) => m.turnID)).toEqual(["t1", "t3", "t4"]); // Turn 2 noise filtered out!
+    expect(journey.milestones[0]!.kind).toBe("goal");
+    expect(journey.milestones[1]!.annotation).toBe("Chose zero-dependency token bucket over Redis");
+    expect(journey.milestones[2]!.kind).toBe("outcome");
+    expect(journey.filesModified).toEqual(["src/middleware/rate.ts"]);
+    expect(journey.testsFailed).toBe(1);
+    expect(journey.testsPassed).toBe(1);
+
+    const md = exportJourneyMarkdown(session, journey, { redact: true });
+    expect(md).toContain("# Design Journey");
+    expect(md).toContain("Chose zero-dependency token bucket over Redis");
+    expect(md).toContain("src/middleware/rate.ts");
+
+    const prompt = buildJourneyLlmPrompt(session, journey);
+    expect(prompt).toContain("Key Decisions & Trade-offs");
+    expect(prompt).toContain("Chose zero-dependency token bucket over Redis");
   });
 });
