@@ -88,7 +88,7 @@ export const DEFAULT_CONFIG: ThrydConfig = {
       "\\bgithub_pat_[A-Za-z0-9_]{20,}\\b",
       "\\bAKIA[0-9A-Z]{16}\\b",
       "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]{16,}",
-      "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----",
+      "-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\\s\\S]*)",
     ],
   },
   git: {

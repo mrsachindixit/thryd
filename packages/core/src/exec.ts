@@ -17,8 +17,8 @@ export function resolveWindowsCmdShim(cmdPath: string): ResolvedExecutable | nul
     const raw = readFileSync(cmdPath, "utf8");
     const baseDir = dirname(cmdPath);
 
-    // Pattern 1: "%dp0%\...\something.exe" %*
-    const exeMatch = raw.match(/"%dp0%\\?([^"]+\.exe)"/i);
+    // Pattern 1: "%dp0%\...\something.exe" or "%~dp0..\Code.exe"
+    const exeMatch = raw.match(/"%(?:~dp0|dp0%)\\?([^"]+\.exe)"/i);
     if (exeMatch?.[1]) {
       const target = resolve(baseDir, exeMatch[1].replace(/\\/g, "/"));
       if (existsSync(target)) {
@@ -26,8 +26,8 @@ export function resolveWindowsCmdShim(cmdPath: string): ResolvedExecutable | nul
       }
     }
 
-    // Pattern 2: "%_prog%" "%dp0%\...\cli.js" %* (or .mjs / .cjs)
-    const jsMatch = raw.match(/"%dp0%\\?([^"]+\.(?:cjs|mjs|js))"/i);
+    // Pattern 2: "%_prog%" "%dp0%\...\cli.js" or "%node%" "%~dp0pi-launcher.js"
+    const jsMatch = raw.match(/"%(?:~dp0|dp0%)\\?([^"]+\.(?:cjs|mjs|js))"/i);
     if (jsMatch?.[1]) {
       const script = resolve(baseDir, jsMatch[1].replace(/\\/g, "/"));
       if (existsSync(script)) {
@@ -44,28 +44,37 @@ export function resolveWindowsCmdShim(cmdPath: string): ResolvedExecutable | nul
   return null;
 }
 
+const resolvedCache = new Map<string, ResolvedExecutable>();
+
 /**
  * Resolve a CLI command name into a direct executable + prefix args suitable
  * for `spawn(command, [...prefixArgs, ...args], { shell: false })`.
  *
  * On POSIX, returns `{ command: bin, prefixArgs: [] }` directly.
- * On Windows, resolves `.exe` directly or unwraps npm `.cmd` shims into their
- * underlying `.exe` or `node.exe <script.js>` so untrusted arguments never pass
- * through `cmd.exe`.
+ * On Windows, resolves `.exe` directly or unwraps `.cmd` shims (`%dp0%` and `%~dp0`)
+ * into their underlying `.exe` or `node.exe <script.js>` so untrusted arguments never pass
+ * through `cmd.exe`. Results are cached per command name.
  */
 export function resolveExecutable(bin: string): ResolvedExecutable {
   if (process.platform !== "win32") {
     return { command: bin, prefixArgs: [] };
   }
+  const cached = resolvedCache.get(bin);
+  if (cached) return cached;
+
+  const store = (res: ResolvedExecutable): ResolvedExecutable => {
+    resolvedCache.set(bin, res);
+    return res;
+  };
 
   // If caller already passed an explicit path to a .cmd shim, unwrap it directly
   const ext = extname(bin).toLowerCase();
   if ((ext === ".cmd" || ext === ".bat") && existsSync(bin)) {
     const unwrapped = resolveWindowsCmdShim(bin);
-    if (unwrapped) return unwrapped;
+    if (unwrapped) return store(unwrapped);
   }
   if (ext === ".exe" && existsSync(bin)) {
-    return { command: bin, prefixArgs: [] };
+    return store({ command: bin, prefixArgs: [] });
   }
 
   try {
@@ -82,15 +91,15 @@ export function resolveExecutable(bin: string): ResolvedExecutable {
     // Prefer native .exe first
     const exe = candidates.find((c) => c.toLowerCase().endsWith(".exe") && existsSync(c));
     if (exe) {
-      return { command: exe, prefixArgs: [] };
+      return store({ command: exe, prefixArgs: [] });
     }
 
-    // Otherwise unwrap npm .cmd / .bat shim directly to target .exe or node.exe + script
+    // Otherwise unwrap .cmd / .bat shim directly to target .exe or node.exe + script
     for (const c of candidates) {
       const lower = c.toLowerCase();
       if ((lower.endsWith(".cmd") || lower.endsWith(".bat")) && existsSync(c)) {
         const unwrapped = resolveWindowsCmdShim(c);
-        if (unwrapped) return unwrapped;
+        if (unwrapped) return store(unwrapped);
       }
     }
   } catch {

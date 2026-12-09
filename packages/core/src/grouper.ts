@@ -329,7 +329,12 @@ export class TurnGrouper {
           step.isError = event.isError;
           step.exitCode = event.exitCode;
           step.durationMs = event.durationMs;
-          if (turn.pendingPermission?.stepID === event.stepID) {
+          if (turn.pendingPermissions) {
+            turn.pendingPermissions = turn.pendingPermissions.filter(
+              (p) => p.stepID !== event.stepID,
+            );
+            turn.pendingPermission = turn.pendingPermissions[0];
+          } else if (turn.pendingPermission?.stepID === event.stepID) {
             turn.pendingPermission = undefined;
           }
         } else {
@@ -409,6 +414,7 @@ export class TurnGrouper {
         turn.endedAt = turn.endedAt ?? new Date().toISOString();
         turn.status = event.status ?? (turn.errorMessage ? "error" : "done");
         turn.pendingPermission = undefined;
+        turn.pendingPermissions = undefined;
         this.recalculateTotals();
         break;
       }
@@ -420,6 +426,7 @@ export class TurnGrouper {
           turn.status = "error";
         }
         turn.pendingPermission = undefined;
+        turn.pendingPermissions = undefined;
         break;
       }
     }

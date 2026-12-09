@@ -569,8 +569,13 @@ export class ThrydApp {
         } else if (turn?.pendingPermission?.requestID === event.requestID) {
           turn.pendingPermission = undefined;
         }
-      } else if (this.mode === "INSERT" && this.inputBuffer.length > 0) {
-        // Never hijack keystrokes while the user is actively typing a prompt!
+      } else if (
+        (this.mode === "INSERT" && this.inputBuffer.length > 0) ||
+        this.mode === "SEARCH" ||
+        this.mode === "COMMAND" ||
+        this.mode === "PIPE"
+      ) {
+        // Never hijack keystrokes while the user is actively typing a prompt, search, command, or pipe!
         this.statusToast = `⚠ Approval needed (${event.tool}) — press Esc to review [y/a/n/d]`;
       } else {
         this.mode = "APPROVAL";

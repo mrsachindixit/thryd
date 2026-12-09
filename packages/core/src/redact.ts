@@ -39,7 +39,7 @@ export function redactText(text: string, options: RedactOptions = {}): string {
 
   // 2. Mask external POSIX absolute filesystem paths outside projectRoot
   result = result.replace(
-    /(?<![A-Za-z0-9._:/-])(\/(?:Users|home|etc|var|opt|tmp|root|workspace|mnt|Volumes|private|srv|usr|proc|sys|dev)(?:\/[^\s"'`<>|)\]},;]+)*)/g,
+    /(?<![A-Za-z0-9._:/-])(\/(?:Users|home|etc|var|opt|tmp|root|workspace|mnt|Volumes|private|srv|usr|proc|sys|dev|Applications|data|snap)(?:\/[^\s"'`<>|)\]},;]+)*)/g,
     (match) => {
       if (root && isInsideProjectRoot(match, root)) {
         const rel = normalizePathPrefix(match).slice(root.length).replace(/^\/+/, "");

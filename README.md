@@ -259,7 +259,7 @@ flowchart LR
 
 ```bash
 pnpm install
-pnpm run setup:git     # Locks local git identity + enables pre-commit hygiene guard
+pnpm run setup:git     # Configures local git hooks (.githooks) & line endings (preserves your identity)
 pnpm run lint          # Biome + dependency boundaries + hygiene/privacy scan
 pnpm run typecheck
 pnpm run build

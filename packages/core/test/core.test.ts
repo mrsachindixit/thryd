@@ -521,6 +521,25 @@ describe("@thryd/core", () => {
       const resolved = resolveWindowsCmdShim(cmdPath);
       expect(resolved).toBeTruthy();
       expect(resolved!.prefixArgs[0]).toBe(jsEntry);
+
+      // Official Pi installer (%~dp0 without trailing backslash) & VS Code (%~dp0..\Code.exe)
+      const piLauncher = join(dir, "pi-launcher.js");
+      writeFileSync(piLauncher, "console.log('pi');\n", "utf8");
+      const piCmd = join(dir, "pi.cmd");
+      writeFileSync(piCmd, '@echo off\r\n"%node%" "%~dp0pi-launcher.js" %*\r\n', "utf8");
+      const piResolved = resolveWindowsCmdShim(piCmd);
+      expect(piResolved).toBeTruthy();
+      expect(piResolved!.prefixArgs[0]).toBe(piLauncher);
+
+      const codeExe = join(dir, "Code.exe");
+      writeFileSync(codeExe, "stub", "utf8");
+      const subBin = join(dir, "bin");
+      mkdirSync(subBin, { recursive: true });
+      const codeCmd = join(subBin, "code.cmd");
+      writeFileSync(codeCmd, '@echo off\r\n"%~dp0..\\Code.exe" %*\r\n', "utf8");
+      const codeResolved = resolveWindowsCmdShim(codeCmd);
+      expect(codeResolved).toBeTruthy();
+      expect(codeResolved!.command).toBe(codeExe);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
