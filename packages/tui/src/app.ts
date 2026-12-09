@@ -6,6 +6,7 @@ import {
   type AgentEvent,
   DEFAULT_CONFIG,
   type GitBranchInfo,
+  type HighlightRule,
   type QuickfixEntry,
   type SearchHit,
   type StepNode,
@@ -23,11 +24,14 @@ import {
   fuzzyMatchTurns,
   gcGitSnapshots,
   getChangedFiles,
+  getDefaultConfigPath,
   getGitBranchInfo,
   getHighlightedSteps,
   getTreeDiff,
+  loadConfig,
   loadState,
   revertTurnDiff,
+  saveConfig,
   saveState,
   searchTurns,
   shouldAutoExpandTurn,
@@ -42,7 +46,7 @@ import {
 } from "./layout.js";
 import { ScreenBuffer, wrapText } from "./screen.js";
 import { type SlashCommandItem, buildSlashCommandCatalog, filterSlashCommands } from "./slash.js";
-import { TerminalHost, copyToClipboard, sendNotification } from "./terminal.js";
+import { TerminalHost, copyToClipboard, pasteFromClipboard, sendNotification } from "./terminal.js";
 import {
   ASCII_GLYPHS,
   type GlyphSet,
@@ -65,7 +69,13 @@ export interface SessionSummaryItem {
 
 export interface LiveBackendHandle {
   sendPrompt(text: string): void;
-  sendPermissionResponse?(decision: { requestID: string; allow: boolean; message?: string }): void;
+  sendPermissionResponse?(decision: {
+    requestID: string;
+    allow: boolean;
+    message?: string;
+    updatedInput?: unknown;
+  }): void;
+  setPermissionMode?(mode: string): void;
   interrupt(): void;
   close(): void;
 }
@@ -73,6 +83,8 @@ export interface LiveBackendHandle {
 export interface ThrydAppOptions {
   initialSession?: ThreadSession;
   config?: ThrydConfig;
+  configPath?: string;
+  permissionMode?: string;
   keepOpen?: boolean;
   ascii?: boolean;
   noColor?: boolean;
@@ -93,6 +105,7 @@ interface DrawerState {
 
 interface PickerState {
   kind: "turns" | "sessions";
+  scope?: "backend" | "all";
   query: string;
   selected: number;
 }
@@ -105,8 +118,27 @@ interface UndoConfirmState {
   afterTree: string;
 }
 
-type TopMenuId = "sessions" | "commands" | "tools" | "view" | "help" | "quit";
-type DropdownMenuId = "commands" | "tools" | "view";
+type TopMenuId =
+  | "sessions"
+  | "search"
+  | "highlights"
+  | "commands"
+  | "mode"
+  | "tools"
+  | "view"
+  | "help"
+  | "quit";
+type DropdownMenuId = "commands" | "mode" | "tools" | "view";
+
+interface HighlightFormState {
+  step: "pattern" | "name" | "color";
+  pattern: string;
+  name: string;
+  colorIdx: number;
+  autoExpand: boolean;
+}
+
+const HIGHLIGHT_COLORS = ["yellow", "green", "red", "cyan", "magenta", "blue"] as const;
 
 interface MenuActionItem {
   label: string;
@@ -157,6 +189,8 @@ function findStepById(steps: StepNode[], id: string): StepNode | undefined {
 export class ThrydApp {
   private grouper: TurnGrouper;
   private config: ThrydConfig;
+  private configPath?: string;
+  private permissionMode: string;
   private keepOpen: boolean;
   private ascii: boolean;
   private noColor: boolean;
@@ -174,6 +208,7 @@ export class ThrydApp {
 
   private mode: AppMode = "NORMAL";
   private collapsedTurns = new Set<string>();
+  private collapsedReplies = new Set<string>();
   private highlightedTurns = new Set<string>();
   private autoExpandedTurnIDs = new Set<string>();
   private manuallyExpandedTurnIDs = new Set<string>();
@@ -184,6 +219,9 @@ export class ThrydApp {
   private scrollTop = 0;
   private followMode = true;
   private hasNewActivity = false;
+  private mouseCaptureEnabled = true;
+  private lastQuitPressTime = 0;
+  private lastBodyRange = { startY: 2, bodyH: 10, maxScroll: 0 };
 
   // Input / command / search buffers
   private countPrefix = "";
@@ -214,6 +252,9 @@ export class ThrydApp {
   private undoConfirm: UndoConfirmState | null = null;
   private helpOpen = false;
   private marksOpen = false;
+  private highlightsOpen = false;
+  private highlightsSelected = 0;
+  private highlightForm: HighlightFormState | null = null;
   private activeMenu: ActiveDropdownMenu | null = null;
   private menuBarHitboxes: Array<{ id: TopMenuId; x0: number; x1: number }> = [];
   private sessionAllowedTools = new Set<string>();
@@ -233,6 +274,8 @@ export class ThrydApp {
 
   constructor(options: ThrydAppOptions = {}) {
     this.config = options.config ?? structuredClone(DEFAULT_CONFIG);
+    this.configPath = options.configPath;
+    this.permissionMode = options.permissionMode ?? "default";
     this.keepOpen = options.keepOpen ?? !this.config.ui.auto_collapse;
     this.ascii = options.ascii ?? false;
     this.noColor = options.noColor ?? false;
@@ -352,7 +395,11 @@ export class ThrydApp {
 
     if (event.type === "PermissionAsk") {
       if (this.sessionAllowedTools.has(event.tool)) {
-        this.backend?.sendPermissionResponse?.({ requestID: event.requestID, allow: true });
+        this.backend?.sendPermissionResponse?.({
+          requestID: event.requestID,
+          allow: true,
+          updatedInput: event.input,
+        });
       } else {
         this.mode = "APPROVAL";
       }
@@ -490,6 +537,7 @@ export class ThrydApp {
       theme: this.theme,
       glyphs: this.glyphs,
       collapsedTurns: this.collapsedTurns,
+      collapsedReplies: this.collapsedReplies,
       expandedSteps: this.expandedSteps,
       showLineNumbers: this.config.ui.show_line_numbers,
       spinnerFrame: this.spinnerFrame,
@@ -555,6 +603,7 @@ export class ThrydApp {
     this.renderTopMenuBar(buf, width);
 
     // 2. Main scrollable thread body
+    this.lastBodyRange = { startY: headerRows, bodyH: bodyHeight, maxScroll };
     for (let y = 0; y < bodyHeight; y++) {
       const rowIdx = this.scrollTop + y;
       const screenY = headerRows + y;
@@ -570,6 +619,34 @@ export class ThrydApp {
       buf.setCell(width - 1, screenY, this.glyphs.vert, { fg: this.theme.border });
     }
 
+    // 2b. Interactive vertical scrollbar on right border whenever content exceeds viewport
+    if (maxScroll > 0 && bodyHeight >= 4) {
+      const isAscii = this.glyphs.vert === "|";
+      const upGlyph = isAscii ? "^" : "▲";
+      const downGlyph = isAscii ? "v" : "▼";
+      const trackGlyph = isAscii ? "|" : "░";
+      const thumbGlyph = isAscii ? "#" : "█";
+      buf.setCell(width - 1, headerRows, upGlyph, {
+        fg: this.scrollTop > 0 ? this.theme.accent : this.theme.muted,
+        bold: this.scrollTop > 0,
+      });
+      buf.setCell(width - 1, headerRows + bodyHeight - 1, downGlyph, {
+        fg: this.scrollTop < maxScroll ? this.theme.accent : this.theme.muted,
+        bold: this.scrollTop < maxScroll,
+      });
+      const trackLen = bodyHeight - 2;
+      const thumbSize = Math.max(1, Math.round((bodyHeight / layout.rows.length) * trackLen));
+      const thumbStart = Math.round(
+        (this.scrollTop / maxScroll) * Math.max(0, trackLen - thumbSize),
+      );
+      for (let i = 0; i < trackLen; i++) {
+        const isThumb = i >= thumbStart && i < thumbStart + thumbSize;
+        buf.setCell(width - 1, headerRows + 1 + i, isThumb ? thumbGlyph : trackGlyph, {
+          fg: isThumb ? this.theme.accent : this.theme.border,
+        });
+      }
+    }
+
     if (allVisibleTurns.length === 0) {
       this.renderEmptyWelcome(buf, headerRows, bodyHeight, width);
     }
@@ -577,6 +654,8 @@ export class ThrydApp {
     // Optional overlay / drawer rendering inside body
     if (this.drawer) {
       this.renderDrawer(buf, headerRows, bodyHeight, width);
+    } else if (this.highlightsOpen) {
+      this.renderHighlights(buf, headerRows, bodyHeight, width);
     } else if (this.picker) {
       this.renderPicker(buf, headerRows, bodyHeight, width);
     } else if (this.quickfixOpen) {
@@ -742,10 +821,13 @@ export class ThrydApp {
   }
 
   private buildRightStatus(): string {
-    if (this.mode === "INSERT") return "[Enter] send [Esc] normal [Ctrl+C] clear [Ctrl+D] quit";
+    if (this.mode === "INSERT") {
+      return "[Enter] send [Ctrl+V] paste [Esc] browse [Ctrl+D] quit";
+    }
     if (this.mode === "APPROVAL") return "[y] allow [a] session [n] deny [d] inspect";
-    if (this.readOnly) return "[j/k] move [→/←/Enter] fold [/] search [q] quit";
-    return "[j/k] move [→/←] fold [i] prompt [F1] help [:q] quit";
+    if (this.mode === "SEARCH") return "[Enter] find [Esc] cancel";
+    if (this.readOnly) return "[↑↓] scroll [←→/Click] fold [Ctrl+F] search [q] quit";
+    return "[↑↓] scroll [←→/Click] fold [Ctrl+F] search [i] type [q] quit";
   }
 
   private renderTopMenuBar(buf: ScreenBuffer, width: number): void {
@@ -755,25 +837,34 @@ export class ThrydApp {
     buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
 
     const downCaret = this.glyphs.vert === "|" ? "v" : "▾";
-    const sessCount = this.availableSessions.length;
+    const activeBackend = this.getSession().backend;
+    const backendSessCount = this.availableSessions.filter(
+      (s) => s.backend === activeBackend,
+    ).length;
+    const sessCount = backendSessCount > 0 ? backendSessCount : this.availableSessions.length;
     const entries: Array<{ id: TopMenuId; label: string }> = [
       { id: "sessions", label: sessCount > 0 ? `Sessions (${sessCount})` : "Sessions" },
-      { id: "commands", label: `Commands ${downCaret}` },
-      { id: "tools", label: `Tools ${downCaret}` },
-      { id: "view", label: `View ${downCaret}` },
+      { id: "search", label: "Search" },
+      { id: "highlights", label: `${this.glyphs.star} Highlights` },
+      { id: "commands", label: `Commands${downCaret}` },
+      ...(!this.readOnly ? [{ id: "mode" as const, label: `Mode${downCaret}` }] : []),
+      { id: "tools", label: `Tools${downCaret}` },
+      { id: "view", label: `View${downCaret}` },
       { id: "help", label: "Help" },
       { id: "quit", label: "Quit" },
     ];
 
     this.menuBarHitboxes = [];
-    let cx = 2;
+    let cx = 1;
     for (let i = 0; i < entries.length; i++) {
       const item = entries[i]!;
       const padded = ` ${item.label} `;
-      if (cx + padded.length >= width - 2) break;
+      if (cx + padded.length > width - 1) break;
       const isActive =
         (this.activeMenu && this.activeMenu.id === item.id) ||
         (item.id === "sessions" && this.picker?.kind === "sessions") ||
+        (item.id === "search" && this.mode === "SEARCH") ||
+        (item.id === "highlights" && this.highlightsOpen) ||
         (item.id === "help" && this.helpOpen);
 
       const fg =
@@ -781,28 +872,21 @@ export class ThrydApp {
           ? this.theme.error
           : isActive
             ? this.theme.inputAccent
-            : item.id === "sessions"
-              ? this.theme.accent
-              : this.theme.fg;
+            : item.id === "highlights"
+              ? this.theme.warning
+              : item.id === "sessions"
+                ? this.theme.accent
+                : this.theme.fg;
       const bg = isActive ? this.theme.selectedBg : this.theme.statusBg;
 
       buf.writeText(cx, y, padded, { fg, bg, bold: isActive || item.id === "sessions" });
       this.menuBarHitboxes.push({ id: item.id, x0: cx, x1: cx + padded.length - 1 });
       cx += padded.length;
       const nextEntry = entries[i + 1];
-      if (nextEntry && cx + 1 + nextEntry.label.length + 2 < width - 2) {
+      if (nextEntry && cx + 1 + nextEntry.label.length + 2 <= width - 1) {
         buf.writeText(cx, y, this.glyphs.vert, { fg: this.theme.border, bg: this.theme.statusBg });
         cx += 1;
       }
-    }
-
-    const tip = "Alt+S/C/T/V";
-    if (width - 3 - cx > tip.length + 2) {
-      buf.writeText(width - 2 - tip.length, y, tip, {
-        fg: this.theme.muted,
-        bg: this.theme.statusBg,
-        dim: true,
-      });
     }
   }
 
@@ -833,15 +917,68 @@ export class ThrydApp {
         : [{ label: "(no commands available)", run: () => undefined }];
     }
 
+    if (id === "mode") {
+      const applyMode = (mode: string, label: string) => {
+        this.permissionMode = mode;
+        if (this.backend?.setPermissionMode) {
+          this.backend.setPermissionMode(mode);
+          this.statusToast = `Permission mode -> ${label} (${mode})`;
+        } else {
+          this.statusToast = `Restart with: thryd --backend ${this.getSession().backend} --permission-mode ${mode}`;
+        }
+      };
+      const mark = (m: string) => (this.permissionMode === m ? "● " : "  ");
+      return [
+        {
+          label: `${mark("default")}Ask before edits & bash (inline card)`,
+          hint: "default",
+          run: () => applyMode("default", "Ask"),
+        },
+        {
+          label: `${mark("acceptEdits")}Auto-accept file writes & edits`,
+          hint: "acceptEdits",
+          run: () => applyMode("acceptEdits", "Auto-Edit"),
+        },
+        {
+          label: `${mark("plan")}Plan mode (read-only analysis)`,
+          hint: "plan",
+          run: () => applyMode("plan", "Plan"),
+        },
+        {
+          label: `${mark("auto")}Autonomous mode`,
+          hint: "auto",
+          run: () => applyMode("auto", "Auto"),
+        },
+      ];
+    }
+
     if (id === "tools") {
       return [
         {
+          label: "Copy focused reply / output",
+          hint: "y / R-click",
+          run: () => this.yankFocused(false),
+        },
+        {
+          label: "Copy full turn as Markdown",
+          hint: "Y",
+          run: () => this.yankFocused(true),
+        },
+        {
           label: "Search conversation",
-          hint: "/",
+          hint: "Ctrl+F",
           run: () => {
             this.mode = "SEARCH";
             this.searchBackward = false;
             this.searchBuffer = "";
+          },
+        },
+        {
+          label: "Manage custom ★ highlights",
+          hint: "Alt+L",
+          run: () => {
+            this.highlightsOpen = true;
+            this.highlightForm = null;
           },
         },
         {
@@ -886,16 +1023,17 @@ export class ThrydApp {
 
     return [
       {
-        label: "Expand all stages",
+        label: "Expand all stages & responses",
         hint: "zR",
         run: () => {
           this.collapsedTurns.clear();
+          this.collapsedReplies.clear();
           this.manuallyCollapsedTurnIDs.clear();
           for (const t of this.getSession().turns) this.manuallyExpandedTurnIDs.add(t.id);
         },
       },
       {
-        label: "Collapse all stages",
+        label: "Collapse all tool stages",
         hint: "zM",
         run: () => {
           for (const t of this.getSession().turns) {
@@ -903,6 +1041,34 @@ export class ThrydApp {
             this.manuallyExpandedTurnIDs.delete(t.id);
             this.manuallyCollapsedTurnIDs.add(t.id);
           }
+        },
+      },
+      {
+        label: "Collapse all agent responses",
+        run: () => {
+          for (const t of this.getSession().turns) {
+            if (t.reply) this.collapsedReplies.add(t.id);
+          }
+          this.statusToast = "Collapsed all agent responses (click or Enter to expand)";
+        },
+      },
+      {
+        label: "Expand all agent responses",
+        run: () => {
+          this.collapsedReplies.clear();
+          this.statusToast = "Expanded all agent responses";
+        },
+      },
+      {
+        label: this.mouseCaptureEnabled
+          ? "Mouse: Switch to Drag-Select Text"
+          : "Mouse: Re-enable Clickable Menus",
+        run: () => {
+          this.mouseCaptureEnabled = !this.mouseCaptureEnabled;
+          this.host?.setMouseCapture(this.mouseCaptureEnabled);
+          this.statusToast = this.mouseCaptureEnabled
+            ? "Mouse click menus enabled (hold Shift+drag to select text)"
+            : "Terminal text select enabled — drag to select/copy (Alt+V to restore clicks)";
         },
       },
       {
@@ -935,11 +1101,27 @@ export class ThrydApp {
   private openTopMenu(id: TopMenuId): void {
     if (id === "sessions") {
       this.activeMenu = null;
+      this.highlightsOpen = false;
       this.picker = { kind: "sessions", query: "", selected: 0 };
+      return;
+    }
+    if (id === "search") {
+      this.activeMenu = null;
+      this.highlightsOpen = false;
+      this.mode = "SEARCH";
+      this.searchBackward = false;
+      this.searchBuffer = "";
+      return;
+    }
+    if (id === "highlights") {
+      this.activeMenu = null;
+      this.highlightsOpen = !this.highlightsOpen;
+      this.highlightForm = null;
       return;
     }
     if (id === "help") {
       this.activeMenu = null;
+      this.highlightsOpen = false;
       this.helpOpen = !this.helpOpen;
       return;
     }
@@ -952,9 +1134,10 @@ export class ThrydApp {
       this.activeMenu = null;
       return;
     }
+    this.highlightsOpen = false;
     const hit = this.menuBarHitboxes.find((h) => h.id === id);
     const items = this.buildDropdownItems(id);
-    const boxW = Math.min(this.width - 4, id === "commands" ? 64 : 46);
+    const boxW = Math.min(this.width - 4, id === "commands" ? 64 : 50);
     const x0 = Math.max(2, Math.min(hit?.x0 ?? 2, this.width - boxW - 2));
     this.activeMenu = { id, selected: 0, x0, y0: 2, boxW, items };
   }
@@ -978,6 +1161,7 @@ export class ThrydApp {
 
     const titleMap: Record<DropdownMenuId, string> = {
       commands: `${this.getSession().backend} Commands (Enter: run · Esc: close)`,
+      mode: `Permission Mode [${this.permissionMode}] (Enter: switch)`,
       tools: "Tools (Enter: run · Esc: close)",
       view: "View & Themes (Enter: apply · Esc: close)",
     };
@@ -1167,10 +1351,16 @@ export class ThrydApp {
     const x0 = Math.max(2, Math.floor((width - boxW) / 2));
     const y0 = startY + 1;
 
+    const activeBackend = this.getSession().backend;
+    const backendCount = this.availableSessions.filter((s) => s.backend === activeBackend).length;
+    const totalCount = this.availableSessions.length;
+    const scope = picker.scope ?? "backend";
     const title =
       picker.kind === "turns"
         ? " Fuzzy Turn Picker (Tab: sessions · Esc: close) "
-        : " Sessions Picker (Tab: turns · Esc: close) ";
+        : scope === "all"
+          ? ` Sessions: All CLIs (${totalCount}) [Tab: ${activeBackend} only (${backendCount}) · Esc: close] `
+          : ` Sessions: ${activeBackend} (${backendCount}) [Tab: All CLIs (${totalCount}) · Esc: close] `;
 
     for (let dy = 0; dy < boxH; dy++) {
       const y = y0 + dy;
@@ -1198,6 +1388,19 @@ export class ThrydApp {
 
     const items = this.getPickerItems();
     const maxItems = boxH - 3;
+    if (items.length === 0) {
+      const emptyMsg =
+        picker.kind === "sessions" && scope !== "all" && totalCount > 0
+          ? `No saved ${activeBackend} sessions yet — press Tab to view all ${totalCount} sessions`
+          : "(no matching items)";
+      buf.writeText(
+        x0 + 2,
+        y0 + 2,
+        emptyMsg,
+        { fg: this.theme.muted, bg: this.theme.statusBg },
+        boxW - 4,
+      );
+    }
     for (let i = 0; i < maxItems && i < items.length; i++) {
       const item = items[i]!;
       const selected = i === picker.selected;
@@ -1234,7 +1437,10 @@ export class ThrydApp {
       }));
     }
     const q = this.picker.query.toLowerCase();
+    const activeBackend = this.getSession().backend;
+    const scope = this.picker.scope ?? "backend";
     return this.availableSessions
+      .filter((s) => scope === "all" || s.backend === activeBackend)
       .filter(
         (s) => !q || s.title.toLowerCase().includes(q) || s.sessionID.toLowerCase().includes(q),
       )
@@ -1305,45 +1511,289 @@ export class ThrydApp {
     }
   }
 
+  private reapplyHighlights(): void {
+    this.highlightedTurns.clear();
+    const session = this.getSession();
+    for (const turn of session.turns) {
+      applyHighlightsToTurn(turn, this.config.highlights);
+      this.highlightedTurns.add(turn.id);
+    }
+  }
+
+  private openConfigInEditor(): void {
+    const target = saveConfig(this.config, this.configPath);
+    this.openInEditor(target);
+    this.config = loadConfig(target);
+    this.reapplyHighlights();
+    this.statusToast = `Reloaded highlights from ${target}`;
+  }
+
+  private renderHighlights(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const boxW = Math.min(width - 4, 76);
+    const x0 = Math.max(2, Math.floor((width - boxW) / 2));
+    const y0 = startY + 1;
+    const maxH = Math.max(6, bodyH - 2);
+
+    const drawBox = (lines: Array<{ text: string; fg?: string; bg?: string; bold?: boolean }>) => {
+      const h = Math.min(maxH, lines.length + 2);
+      for (let i = 0; i < h; i++) {
+        buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
+      }
+      for (let i = 0; i < Math.min(h - 2, lines.length); i++) {
+        const l = lines[i]!;
+        if (l.bg) {
+          buf.writeText(x0, y0 + 1 + i, " ".repeat(boxW), { bg: l.bg });
+        }
+        buf.writeText(
+          x0 + 2,
+          y0 + 1 + i,
+          l.text,
+          { fg: l.fg ?? this.theme.fg, bg: l.bg ?? this.theme.statusBg, bold: l.bold },
+          boxW - 4,
+        );
+      }
+    };
+
+    if (this.highlightForm) {
+      const f = this.highlightForm;
+      const colorName = HIGHLIGHT_COLORS[f.colorIdx] ?? "yellow";
+      const lines: Array<{ text: string; fg?: string; bg?: string; bold?: boolean }> = [
+        {
+          text: "★ Add Custom Highlight Rule  (Esc: cancel)",
+          fg: this.theme.warning,
+          bold: true,
+        },
+        { text: "─".repeat(Math.min(60, boxW - 4)), fg: this.theme.border },
+        {
+          text: `1. Keyword / Regex: ${f.pattern}${f.step === "pattern" ? "█" : ""}`,
+          fg: f.step === "pattern" ? this.theme.inputAccent : this.theme.fg,
+          bold: f.step === "pattern",
+        },
+        {
+          text: `2. Rule Label:      ${f.name || (f.step === "name" ? "" : f.pattern)}${f.step === "name" ? "█" : ""}`,
+          fg: f.step === "name" ? this.theme.inputAccent : this.theme.fg,
+          bold: f.step === "name",
+        },
+        {
+          text: `3. Color: [${colorName}] (←/→ change) · Auto-expand: [${f.autoExpand ? "ON" : "OFF"}] (Space)`,
+          fg: f.step === "color" ? this.theme.inputAccent : this.theme.muted,
+          bold: f.step === "color",
+        },
+        { text: "" },
+        {
+          text:
+            f.step === "color"
+              ? "Press Enter to save rule to config.toml & highlight immediately"
+              : "Press Enter for next step (matches commands, files, and outputs)",
+          fg: this.theme.muted,
+        },
+      ];
+      drawBox(lines);
+      return;
+    }
+
+    const rules = this.config.highlights;
+    const cfgPath = this.configPath ?? getDefaultConfigPath();
+    const lines: Array<{ text: string; fg?: string; bg?: string; bold?: boolean }> = [
+      {
+        text: "★ Watchlist Highlights  ([a] Add · [d] Delete · [o] Edit file · [Esc] Close)",
+        fg: this.theme.warning,
+        bold: true,
+      },
+      { text: `Config: ${cfgPath}`, fg: this.theme.muted },
+      { text: "─".repeat(Math.min(68, boxW - 4)), fg: this.theme.border },
+    ];
+    if (rules.length === 0) {
+      lines.push({
+        text: "(no highlight rules yet — press [a] to add one!)",
+        fg: this.theme.muted,
+      });
+    } else {
+      const clamped = Math.max(0, Math.min(this.highlightsSelected, rules.length - 1));
+      this.highlightsSelected = clamped;
+      for (let i = 0; i < rules.length; i++) {
+        const r = rules[i]!;
+        const sel = i === clamped;
+        const badges = [
+          r.pin_when_collapsed ? "PIN" : "",
+          r.auto_expand ? "AUTO-EXPAND" : "",
+          r.bell ? "BELL" : "",
+        ]
+          .filter(Boolean)
+          .join(",");
+        const toolTag = r.match_tool ? `[${r.match_tool}]` : "[any]";
+        lines.push({
+          text: `${sel ? "▸ " : "  "}★ ${r.name} (${r.color}) ${toolTag} /${r.pattern}/ ${badges ? `[${badges}]` : ""}`,
+          fg: sel ? this.theme.inputAccent : this.theme.fg,
+          bg: sel ? this.theme.selectedBg : this.theme.statusBg,
+          bold: sel,
+        });
+      }
+    }
+    drawBox(lines);
+  }
+
+  private handleHighlightsKey(ev: KeyEvent): void {
+    if (this.highlightForm) {
+      const f = this.highlightForm;
+      if (ev.key === "escape") {
+        this.highlightForm = null;
+        return;
+      }
+      if (f.step === "pattern") {
+        if (ev.key === "enter") {
+          if (!f.pattern.trim()) {
+            this.statusToast = "Enter a keyword or regex pattern first";
+            return;
+          }
+          f.step = "name";
+          return;
+        }
+        if (ev.key === "backspace") {
+          f.pattern = f.pattern.slice(0, -1);
+          return;
+        }
+        if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+          f.pattern += ev.key;
+        }
+        return;
+      }
+      if (f.step === "name") {
+        if (ev.key === "enter") {
+          f.step = "color";
+          return;
+        }
+        if (ev.key === "backspace") {
+          f.name = f.name.slice(0, -1);
+          return;
+        }
+        if (ev.key.length === 1 && !ev.ctrl && !ev.alt) {
+          f.name += ev.key;
+        }
+        return;
+      }
+      // Step 3: color & auto-expand
+      if (ev.key === "left" || ev.key === "h") {
+        f.colorIdx = (f.colorIdx - 1 + HIGHLIGHT_COLORS.length) % HIGHLIGHT_COLORS.length;
+        return;
+      }
+      if (ev.key === "right" || ev.key === "l") {
+        f.colorIdx = (f.colorIdx + 1) % HIGHLIGHT_COLORS.length;
+        return;
+      }
+      if (ev.key === " ") {
+        f.autoExpand = !f.autoExpand;
+        return;
+      }
+      if (ev.key === "enter") {
+        const rule: HighlightRule = {
+          name: f.name.trim() || f.pattern.trim(),
+          match_output: true,
+          pattern: f.pattern.trim(),
+          color: HIGHLIGHT_COLORS[f.colorIdx] ?? "yellow",
+          pin_when_collapsed: true,
+          auto_expand: f.autoExpand,
+        };
+        this.config.highlights.push(rule);
+        this.highlightsSelected = this.config.highlights.length - 1;
+        this.highlightForm = null;
+        try {
+          const savedPath = saveConfig(this.config, this.configPath);
+          this.statusToast = `Saved ★ highlight "${rule.name}" -> ${savedPath}`;
+        } catch {
+          this.statusToast = `Added ★ highlight "${rule.name}" (active in this session)`;
+        }
+        this.reapplyHighlights();
+      }
+      return;
+    }
+
+    if (ev.key === "escape" || ev.key === "q") {
+      this.highlightsOpen = false;
+      return;
+    }
+    if (ev.key === "down" || ev.key === "j") {
+      this.highlightsSelected = Math.min(
+        Math.max(0, this.config.highlights.length - 1),
+        this.highlightsSelected + 1,
+      );
+      return;
+    }
+    if (ev.key === "up" || ev.key === "k") {
+      this.highlightsSelected = Math.max(0, this.highlightsSelected - 1);
+      return;
+    }
+    if (ev.key === "a" || ev.key === "+") {
+      this.highlightForm = {
+        step: "pattern",
+        pattern: "",
+        name: "",
+        colorIdx: 0,
+        autoExpand: false,
+      };
+      return;
+    }
+    if (ev.key === "d" || ev.key === "delete" || ev.key === "backspace") {
+      if (this.config.highlights.length > 0) {
+        const [removed] = this.config.highlights.splice(this.highlightsSelected, 1);
+        this.highlightsSelected = Math.max(
+          0,
+          Math.min(this.highlightsSelected, this.config.highlights.length - 1),
+        );
+        try {
+          saveConfig(this.config, this.configPath);
+        } catch {
+          // ignore disk write error in read-only env
+        }
+        this.reapplyHighlights();
+        this.statusToast = removed ? `Deleted highlight "${removed.name}"` : "Deleted highlight";
+      }
+      return;
+    }
+    if (ev.key === "o") {
+      this.openConfigInEditor();
+    }
+  }
+
   private renderHelp(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
     const helpLines = [
-      "thryd Keybindings (Esc to close)",
-      "─────────────────────────────────────────────────────────",
-      "Top menu bar   Click bar or Alt+S (Sessions) · Alt+C (Commands)",
-      "               Alt+T (Tools) · Alt+V (View) · Alt+H (Help) · Alt+Q (Quit)",
-      "j / k          Move focus down / up ({count}j supported)",
-      "→ / ← (l / h)  Expand / collapse stage or step drawer",
-      "J / K / ]] / [[ Jump next / previous top-level turn",
-      "]h / [h        Jump next / previous highlighted step (★)",
-      "Enter / Space  Toggle stage or inspect step/pin drawer",
-      "zM / zR        Collapse all / Expand all sub-threads",
-      "gg / G         Jump to first turn / latest turn (follow)",
-      "Ctrl+D / U     Half-page down / up",
-      "/  ?  n  N  *  Deep regex search across collapsed steps",
-      "m{a-z} '{a-z}  Set / jump to Vim mark",
-      "Ctrl+P         Fuzzy turn picker (Tab: sessions)",
-      "Ctrl+G / :copen Quickfix drawer (files & failed commands)",
-      "d / u          Net git diff / revert turn changes",
-      "y / Y / |      Yank reply or Markdown / Pipe to shell cmd",
-      "i / a          Enter INSERT mode (type / for slash-command menu)",
-      "Ctrl+D / :q    Quit thryd (or double Ctrl+C)",
-      ":              Command mode (:w, :filter, :theme, :q, :gc)",
-      "Mouse select   Hold Shift+drag to select text, or press y to yank",
+      "thryd Keybindings & Controls (Esc to close)",
+      "── Everyday & Visual Controls ──────────────────────────────",
+      "Top menu bar   Click Sessions · Search · ★ Highlights · Commands · Mode · Tools · View · Quit",
+      "Alt shortcuts  Alt+S Sessions · Alt+L Highlights · Alt+C Commands · Alt+M Mode · Alt+T/V/H/Q",
+      "Scroll         Mouse wheel · Click ▲/▼/track scrollbar · ↑/↓ · PageUp/PageDown",
+      "Fold / Open    Click [+] or [−] on stages & @agent replies · or press ←/→ / Enter",
+      "Search         Click Search or press Ctrl+F (searches prompts, replies & collapsed logs)",
+      "Copy & Paste   Ctrl+V or Right-Click to paste · Right-Click or Tools->Copy (y) to copy",
+      "Text Select    Hold Shift+drag to select text, or View -> Mouse: Drag-Select Text",
+      "Type / Quit    Click prompt bar (or i) to type · q (browse) or Ctrl+D (input) to quit",
+      "── Optional Vim & Unix Power Accelerators ──────────────────",
+      "j / k / J / K  Move focus ({count}j) / Jump next or previous turn",
+      "]h / [h        Jump next / previous ★ highlighted step",
+      "zM / zR        Collapse all tool stages / Expand all stages & replies",
+      "gg / G         Jump to first / latest turn (resumes live follow)",
+      "/  ?  n  N  *  Regex search forward/back · next/prev match · word under cursor",
+      "d / u / Ctrl+G Per-turn net Git diff / Safe revert / Quickfix files & errors",
+      "y / Y / |      Yank text or Markdown / Pipe output to any shell command",
+      "m{a-z} '{a-z}  Persistent bookmarks · Ctrl+P fuzzy turn/session picker",
+      ":              Command line (:w, :filter, :theme, :highlights, :mode, :gc, :q)",
     ];
-    const boxW = Math.min(width - 4, 68);
+    const boxW = Math.min(width - 4, 76);
     const x0 = Math.max(2, Math.floor((width - boxW) / 2));
     const y0 = startY + 1;
     for (let i = 0; i < Math.min(bodyH - 2, helpLines.length + 2); i++) {
       buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.statusBg });
       if (i > 0 && helpLines[i - 1]) {
+        const txt = helpLines[i - 1]!;
+        const isHeading = i === 1 || txt.startsWith("── ");
         buf.writeText(
           x0 + 2,
           y0 + i,
-          helpLines[i - 1]!,
+          txt,
           {
-            fg: i === 1 ? this.theme.accent : this.theme.fg,
+            fg: isHeading ? this.theme.accent : this.theme.fg,
             bg: this.theme.statusBg,
-            bold: i === 1,
+            bold: isHeading,
           },
           boxW - 4,
         );
@@ -1418,6 +1868,16 @@ export class ThrydApp {
       return;
     }
 
+    // Universal Ctrl+F opens Search from NORMAL or INSERT mode
+    if (ev.ctrl && ev.key === "f" && !this.highlightForm) {
+      this.activeMenu = null;
+      this.highlightsOpen = false;
+      this.mode = "SEARCH";
+      this.searchBackward = false;
+      this.searchBuffer = "";
+      return;
+    }
+
     // Global Alt+menu shortcuts work from both NORMAL and INSERT modes
     if (ev.alt && !ev.ctrl) {
       const k = ev.key.toLowerCase();
@@ -1425,8 +1885,16 @@ export class ThrydApp {
         this.openTopMenu("sessions");
         return;
       }
+      if (k === "l") {
+        this.openTopMenu("highlights");
+        return;
+      }
       if (k === "c") {
         this.openTopMenu("commands");
+        return;
+      }
+      if (k === "m" && !this.readOnly) {
+        this.openTopMenu("mode");
         return;
       }
       if (k === "t") {
@@ -1450,7 +1918,9 @@ export class ThrydApp {
     // Active top-bar dropdown navigation
     if (this.activeMenu) {
       const menu = this.activeMenu;
-      const order: DropdownMenuId[] = ["commands", "tools", "view"];
+      const order: DropdownMenuId[] = this.readOnly
+        ? ["commands", "tools", "view"]
+        : ["commands", "mode", "tools", "view"];
       if (ev.key === "escape") {
         this.activeMenu = null;
         return;
@@ -1490,14 +1960,22 @@ export class ThrydApp {
       } else {
         const perm = pendingTurn.pendingPermission;
         if (ev.key === "y") {
-          this.backend?.sendPermissionResponse?.({ requestID: perm.requestID, allow: true });
+          this.backend?.sendPermissionResponse?.({
+            requestID: perm.requestID,
+            allow: true,
+            updatedInput: perm.input,
+          });
           pendingTurn.pendingPermission = undefined;
           this.mode = "NORMAL";
           return;
         }
         if (ev.key === "a") {
           this.sessionAllowedTools.add(perm.tool);
-          this.backend?.sendPermissionResponse?.({ requestID: perm.requestID, allow: true });
+          this.backend?.sendPermissionResponse?.({
+            requestID: perm.requestID,
+            allow: true,
+            updatedInput: perm.input,
+          });
           pendingTurn.pendingPermission = undefined;
           this.mode = "NORMAL";
           return;
@@ -1543,6 +2021,10 @@ export class ThrydApp {
     }
 
     // Overlays
+    if (this.highlightsOpen) {
+      this.handleHighlightsKey(ev);
+      return;
+    }
     if (this.helpOpen) {
       if (ev.key === "escape" || ev.key === "q" || ev.key === "f1") this.helpOpen = false;
       return;
@@ -1593,7 +2075,30 @@ export class ThrydApp {
       return;
     }
     if (m.button === "wheelDown") {
-      this.scrollTop += 3;
+      this.followMode = false;
+      this.scrollTop = Math.min(this.lastBodyRange.maxScroll, this.scrollTop + 3);
+      return;
+    }
+    // Right-click: paste into prompt in INSERT mode (or prompt bar), copy focused reply/step in NORMAL mode
+    if (m.button === "right" && !m.release) {
+      if (!this.readOnly && this.backend && (this.mode === "INSERT" || m.y === this.height - 2)) {
+        this.mode = "INSERT";
+        const clip = pasteFromClipboard();
+        if (clip) {
+          this.insertTextAtCursor(clip);
+          this.statusToast = `Pasted ${clip.length} char(s) from clipboard`;
+        } else {
+          this.statusToast = "Clipboard is empty";
+        }
+        return;
+      }
+      const clickedRow = this.scrollTop + Math.max(0, m.y - 2);
+      const row = this.cachedLayout.rows[clickedRow];
+      if (row?.focusId) {
+        const idx = this.cachedLayout.focusTargets.findIndex((f) => f.id === row.focusId);
+        if (idx !== -1) this.focusedIdx = idx;
+      }
+      this.yankFocused(false);
       return;
     }
     if (m.button === "left" && !m.release) {
@@ -1622,6 +2127,26 @@ export class ThrydApp {
           chosen?.run();
         } else {
           this.activeMenu = null;
+        }
+        return;
+      }
+      // Click on interactive right-edge scrollbar (▲ / track / ▼)
+      if (
+        m.x === this.width - 1 &&
+        this.lastBodyRange.maxScroll > 0 &&
+        m.y >= this.lastBodyRange.startY &&
+        m.y < this.lastBodyRange.startY + this.lastBodyRange.bodyH
+      ) {
+        this.followMode = false;
+        const { startY, bodyH, maxScroll } = this.lastBodyRange;
+        if (m.y === startY) {
+          this.scrollTop = Math.max(0, this.scrollTop - 3);
+        } else if (m.y === startY + bodyH - 1) {
+          this.scrollTop = Math.min(maxScroll, this.scrollTop + 3);
+        } else {
+          const trackLen = Math.max(1, bodyH - 3);
+          const ratio = Math.max(0, Math.min(1, (m.y - (startY + 1)) / trackLen));
+          this.scrollTop = Math.round(ratio * maxScroll);
         }
         return;
       }
@@ -1674,7 +2199,12 @@ export class ThrydApp {
       return;
     }
     if (ev.key === "tab") {
-      picker.kind = picker.kind === "turns" ? "sessions" : "turns";
+      if (picker.kind === "sessions") {
+        picker.scope = (picker.scope ?? "backend") === "backend" ? "all" : "backend";
+      } else {
+        picker.kind = "sessions";
+        picker.scope = "backend";
+      }
       picker.selected = 0;
       return;
     }
@@ -1758,6 +2288,17 @@ export class ThrydApp {
     }
     if (ev.paste !== undefined) {
       this.insertTextAtCursor(ev.paste);
+      return;
+    }
+    // Ctrl+V pastes plain text directly from OS clipboard
+    if (ev.ctrl && ev.key === "v") {
+      const clip = pasteFromClipboard();
+      if (clip) {
+        this.insertTextAtCursor(clip);
+        this.statusToast = `Pasted ${clip.length} char(s) from clipboard`;
+      } else {
+        this.statusToast = "Clipboard is empty";
+      }
       return;
     }
     if (ev.ctrl && ev.key === "x") {
@@ -1924,6 +2465,8 @@ export class ThrydApp {
     // Dedicated /thryd-* namespace never collides with native CLI /help, /clear, /compact, etc.
     const thrydCommandMap: Record<string, string> = {
       "thryd-help": "help",
+      "thryd-highlights": "highlights",
+      "thryd-mode": arg ? `mode ${arg}` : "mode",
       "thryd-theme": arg ? `theme ${arg}` : "theme",
       "thryd-sessions": "sessions",
       "thryd-resume": arg ? `resume ${arg}` : "sessions",
@@ -2061,6 +2604,7 @@ export class ThrydApp {
         }
       } else if (ev.key === "R") {
         this.collapsedTurns.clear();
+        this.collapsedReplies.clear();
         this.manuallyCollapsedTurnIDs.clear();
         for (const t of this.getSession().turns) {
           this.manuallyExpandedTurnIDs.add(t.id);
@@ -2245,9 +2789,30 @@ export class ThrydApp {
         this.mode = "PIPE";
         this.pipeBuffer = "";
         break;
-      case "q":
-        if (this.readOnly) this.stop();
+      case "pageup":
+        this.followMode = false;
+        this.scrollTop = Math.max(0, this.scrollTop - Math.max(3, this.lastBodyRange.bodyH - 2));
+        this.moveFocus(-Math.max(1, Math.floor((this.height - 4) / 3)));
         break;
+      case "pagedown":
+        this.followMode = false;
+        this.scrollTop = Math.min(
+          this.lastBodyRange.maxScroll,
+          this.scrollTop + Math.max(3, this.lastBodyRange.bodyH - 2),
+        );
+        this.moveFocus(Math.max(1, Math.floor((this.height - 4) / 3)));
+        break;
+      case "q": {
+        const hasRunning = this.getSession().turns.some((t) => t.status === "running");
+        const now = Date.now();
+        if (hasRunning && !this.readOnly && now - this.lastQuitPressTime > 2000) {
+          this.lastQuitPressTime = now;
+          this.statusToast = "Agent is still running — press q again to quit";
+        } else {
+          this.stop();
+        }
+        break;
+      }
     }
   }
 
@@ -2305,7 +2870,24 @@ export class ThrydApp {
     const turn = this.getSession().turns[target.turnIndex];
     if (!turn) return;
 
+    if (target.kind === "reply") {
+      if (this.collapsedReplies.has(turn.id)) {
+        this.collapsedReplies.delete(turn.id);
+      } else if (turn.reply) {
+        this.collapsedReplies.add(turn.id);
+      }
+      return;
+    }
+
     if (target.kind === "subthread" || target.kind === "turn") {
+      if (target.kind === "turn" && turn.steps.length === 0 && turn.reply) {
+        if (this.collapsedReplies.has(turn.id)) {
+          this.collapsedReplies.delete(turn.id);
+        } else {
+          this.collapsedReplies.add(turn.id);
+        }
+        return;
+      }
       if (this.collapsedTurns.has(turn.id)) {
         this.collapsedTurns.delete(turn.id);
         this.manuallyExpandedTurnIDs.add(turn.id);
@@ -2342,7 +2924,15 @@ export class ThrydApp {
     const turn = this.getSession().turns[target.turnIndex];
     if (!turn) return;
 
+    if (target.kind === "reply") {
+      this.collapsedReplies.delete(turn.id);
+      return;
+    }
+
     if (target.kind === "subthread" || target.kind === "turn") {
+      if (target.kind === "turn") {
+        this.collapsedReplies.delete(turn.id);
+      }
       if (this.collapsedTurns.has(turn.id)) {
         this.collapsedTurns.delete(turn.id);
         this.manuallyExpandedTurnIDs.add(turn.id);
@@ -2388,7 +2978,19 @@ export class ThrydApp {
       return;
     }
 
+    if (target.kind === "reply") {
+      if (turn.reply) this.collapsedReplies.add(turn.id);
+      return;
+    }
+
     if (target.kind === "subthread" || target.kind === "turn") {
+      if (
+        target.kind === "turn" &&
+        turn.reply &&
+        (turn.steps.length === 0 || this.collapsedTurns.has(turn.id))
+      ) {
+        this.collapsedReplies.add(turn.id);
+      }
       this.collapsedTurns.add(turn.id);
       this.manuallyExpandedTurnIDs.delete(turn.id);
       this.manuallyCollapsedTurnIDs.add(turn.id);
@@ -2572,7 +3174,9 @@ export class ThrydApp {
     const text = this.getFocusedText(fullTurn);
     if (!text) return;
     copyToClipboard(text);
-    this.statusToast = fullTurn ? "Yanked turn as Markdown" : "Yanked focused text";
+    this.statusToast = fullTurn
+      ? `Copied turn as Markdown (${text.length} chars)`
+      : `Copied ${text.length} chars to clipboard`;
   }
 
   private runPipeCommand(cmd: string): void {
@@ -2723,6 +3327,23 @@ export class ThrydApp {
         this.statusToast = `Exported ${turns.length} turn(s) to ${arg}`;
         break;
       }
+      case "highlights":
+        this.highlightsOpen = true;
+        this.highlightForm = null;
+        break;
+      case "mode":
+        if (arg) {
+          this.permissionMode = arg;
+          if (this.backend?.setPermissionMode) {
+            this.backend.setPermissionMode(arg);
+            this.statusToast = `Permission mode -> ${arg}`;
+          } else {
+            this.statusToast = `Restart with --permission-mode ${arg}`;
+          }
+        } else {
+          this.openTopMenu("mode");
+        }
+        break;
       case "help":
         this.helpOpen = true;
         break;

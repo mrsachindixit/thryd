@@ -63,10 +63,10 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 
 | Feature | How to Use It (Menu / Mouse / Keys) | Why It Matters |
 | --- | --- | --- |
-| **Clickable Top Menu Bar & Multi-Session Switcher** | Top bar (`Sessions (N) │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit`) — click any menu or press **`Alt+S/C/T/V/H/Q`** (`Ctrl+P` + `Tab`) | Brings IDE-like ergonomics to the terminal: switch between past sessions across Claude Code, Pi, OpenCode, and `agy` in one window, launch native CLI commands like `/usage` or `/compact` from `Commands ▾`, and reach every feature without memorizing shortcuts. |
-| **Custom Watchlist Highlights & Pin Actions** | `~/.config/thryd/config.toml` (`[[highlights]]`, `pin_when_collapsed`, `auto_expand = true`, `color`, `bell = true`); `Tools ▾` or `]h` / `[h`, `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and `]h`/`[h` jumps straight from highlight to highlight. |
-| **Deep Regex Search & Turn Filtering** | `Tools ▾` -> Search, or `/` (forward), `?` (backward), `n` / `N` (next/prev), `*` (word under cursor), `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
-| **Arrow Keys, Mouse & Optional Vim Accelerators** | Mouse click/scroll, `↑`/`↓` to move, `→`/`←` or `Enter`/`Space` to expand/collapse, click prompt bar (`i`) to type (`Shift+Enter`, `Ctrl+X Ctrl+E` `$EDITOR`); optional Vim keys (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one with mouse, top menus, and arrow keys — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
+| **Clickable Top Menu Bar & Multi-Session Switcher** | Top bar (`Sessions (N) │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit`) — click or press **`Alt+S/L/C/M/T/V/H/Q`** | Everyday IDE-like ergonomics in the terminal: switch past sessions across Claude Code, Pi, OpenCode, and `agy` in one window, run native commands (`/usage`, `/compact`), switch permission modes (`Ask` / `Auto-Edit` / `Plan`), and manage custom highlights without memorizing shortcuts. |
+| **Custom Watchlist Highlights & Live Rule Manager** | Click **`★ Highlights`** (`Alt+L`) to add/delete rules live inside `thryd` (saved straight to `config.toml`), or edit `[[highlights]]` directly; `]h` / `[h`, `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and you can add new rules on the fly in seconds. |
+| **Deep Regex Search & Turn Filtering** | Click **`Search`** (`Ctrl+F` or `/`), `?`, `n`/`N`, `*`, `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
+| **Visual Scrollbar, Collapsible Replies, Copy/Paste & Optional Vim Keys** | Clickable right-edge scrollbar (`▲ █ ▼`), click `[−]`/`[+]` (or `←`/`→`) to fold both tool stages AND long `@agent` responses, `Ctrl+V`/Right-Click paste, Right-Click/`Tools▾ -> Copy`, `View▾ -> Drag-Select Text`, `q` to quit; optional Vim accelerators (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one with clicks, scrollbar, arrows, `Ctrl+F`, `Ctrl+V`, and `q` — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
 | **Inline Permission Approval Cards** | Automatic `APPROVAL` card inside the active stage: `[y]` allow once · `[a]` allow for session · `[n]` deny · `[d]` inspect full input | Instead of blindly running `--dangerously-skip-permissions` or losing native approval popups in headless mode, review the exact command or diff inline and approve/deny with a single keystroke. |
 | **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
 | **Quickfix File & Error Drawer** | `Ctrl+G` or `:copen` (`Enter` jumps to step, `o` opens file in `$EDITOR` at line) | Instead of hunting file paths and stack traces through chat history, get one Vim-style index of every file touched (`Read`/`Edit`/`Write`) and every failed command across the session. |
@@ -124,18 +124,17 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 
 ### Keyboard & Menu Reference (`NORMAL` & `INSERT` Modes)
 
-*(Everything below is also clickable from the **Top Menu Bar**: `Sessions │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit` — or via **`Alt+S/C/T/V/H/Q`**.)*
+*(Everything below is also 1 click away from the **Top Menu Bar**: `Sessions │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit` — or via **`Alt+S/L/C/M/T/V/H/Q`**.)*
 
 | Keys | Action | Keys | Action |
 | --- | --- | --- | --- |
-| `Alt+S` / `C` / `T` / `V` | Open `Sessions` / `Commands ▾` / `Tools ▾` / `View ▾` | `Alt+H` / `Alt+Q` / `Ctrl+D` | Toggle Help / Quit `thryd` cleanly |
-| `↑` / `↓` · `j` / `k` | Move focus (`{count}j` supported) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
-| `→` / `←` · `l` / `h` · `Enter` | Expand / collapse stage or inspect step/pin drawer | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
-| `J` / `K` / `]]` / `[[` | Next / previous top-level turn | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
-| `]h` / `[h` | Jump next / previous highlighted step (`★`) | `m{a-z}` / `'{a-z}` | Set / jump to persistent bookmark (`:marks`) |
-| `zM` / `zR` · `gg` / `G` | Collapse/expand all · first/latest turn | `y` / `Y` / `\| <cmd>` | Yank reply or Markdown / pipe output to shell command |
-| `/` / `?` / `n` / `N` / `*` | Deep regex search across collapsed steps | `i` / click prompt (`Esc`) | Type prompt (`/` autocomplete, `Shift+Enter`, `Ctrl+C` clear) |
-| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `:` / `F1` | Command mode (`:w`, `:theme`, `:gc`, `:q`) / Help |
+| `Alt+S` / `L` / `C` / `M` | `Sessions` / `★ Highlights` / `Commands▾` / `Mode▾` | `q` / `Alt+Q` / `Ctrl+D` | Quit `thryd` cleanly |
+| `Ctrl+F` · `/` / `?` / `n` / `N` | Deep regex search across prompts, replies & collapsed logs | `Ctrl+V` / Right-Click | Paste into prompt · Right-Click or `y` copies focused text |
+| `↑` / `↓` · `PageUp`/`Dn` · `j`/`k` | Move & scroll (plus clickable `▲ █ ▼` right scrollbar) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
+| `→` / `←` · `Enter` · Click `[−]` | Expand / collapse tool stages AND `@agent` replies | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
+| `]h` / `[h` | Jump next / previous highlighted step (`★`) | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
+| `zM` / `zR` · `gg` / `G` | Collapse/expand all · first/latest turn | `y` / `Y` / `\| <cmd>` | Copy reply or Markdown / pipe output to shell command |
+| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `i` / click prompt (`Esc`) | Type prompt (`/` autocomplete, `Shift+Enter`, `Ctrl+C` clear) |
 
 ---
 
@@ -173,7 +172,7 @@ npm install -g thryd        # global install (or run directly via `npx thryd`)
 | Coding CLI You Already Have | Run `thryd` Around It | Optional Native Extension (Stay in Host TUI) |
 | --- | --- | --- |
 | **Auto-detect** | `thryd` *(checks `PATH` for `claude`, `pi`, `opencode`, `agy` and remembers your choice)* | — |
-| **Claude Code** | `thryd --backend claude` *(or `thryd --backend claude --resume <id>`)* | Standalone only *(uses `claude -p --output-format stream-json`)* |
+| **Claude Code** | `thryd --backend claude` *(supports `--permission-mode acceptEdits\|plan\|auto`, `--model`, `-- <claude flags>`)* | Standalone only *(uses `claude -p --output-format stream-json --permission-prompt-tool stdio`)* |
 | **Pi Coding Agent** | `thryd --backend pi` *(drives `pi --mode rpc`)* | `pi install npm:pi-thryd` (`/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`) |
 | **OpenCode** | `thryd --backend opencode` *(drives `opencode run --format json` / SSE)* | `npm install opencode-thryd` *(register in `opencode.json`)* |
 | **Antigravity CLI (`agy`)** | `thryd --backend agy` *(drives `agy --input-format=stream-json --output-format=stream-json -p=`)* | Standalone only *(uses `agy` streaming JSON + read-only brain transcripts)* |

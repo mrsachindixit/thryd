@@ -239,7 +239,7 @@ describe("@thryd/tui", () => {
       requestID: "r1",
     });
     app.handleKey({ key: "y", ctrl: false, alt: false, shift: false, raw: "y" });
-    expect(decisions).toEqual([{ requestID: "r1", allow: true }]);
+    expect(decisions).toEqual([{ requestID: "r1", allow: true, updatedInput: { command: "ls" } }]);
     expect(app.getMode()).toBe("NORMAL");
 
     // Quickfix & Help & Filter

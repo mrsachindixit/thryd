@@ -10,21 +10,22 @@
 <text x="383" y="21" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd — deep regex search (/refreshPromise) with auto-expand</text>
 <rect x="688" y="7" width="66" height="20" rx="10" fill="#313244" stroke="#f9e2af" stroke-width="1"/>
 <text x="721" y="21" text-anchor="middle" fill="#f9e2af" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">SEARCH</text>
-<rect x="23.8" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="31.6" y="65" width="78.6" height="19" fill="rgb(30,30,46)"/>
-<rect x="109.6" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="117.4" y="65" width="94.2" height="19" fill="rgb(30,30,46)"/>
-<rect x="211.0" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="218.8" y="65" width="70.8" height="19" fill="rgb(30,30,46)"/>
+<rect x="23.8" y="65" width="78.6" height="19" fill="rgb(30,30,46)"/>
+<rect x="101.8" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="109.6" y="65" width="63.0" height="19" fill="rgb(30,30,46)"/>
+<rect x="172.0" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="179.8" y="65" width="109.8" height="19" fill="rgb(30,30,46)"/>
 <rect x="289.0" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="296.8" y="65" width="63.0" height="19" fill="rgb(30,30,46)"/>
-<rect x="359.2" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="367.0" y="65" width="47.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="413.8" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="421.6" y="65" width="47.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="468.4" y="65" width="180.0" height="19" fill="rgb(30,30,46)"/>
-<rect x="647.8" y="65" width="86.4" height="19" fill="rgb(30,30,46)"/>
-<rect x="733.6" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="296.8" y="65" width="86.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="382.6" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="390.4" y="65" width="63.0" height="19" fill="rgb(30,30,46)"/>
+<rect x="452.8" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="460.6" y="65" width="55.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="515.2" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="523.0" y="65" width="47.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="569.8" y="65" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="577.6" y="65" width="47.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="624.4" y="65" width="117.6" height="19" fill="rgb(30,30,46)"/>
 <rect x="23.8" y="198" width="8.4" height="19" fill="rgb(49,50,68)"/>
 <rect x="31.6" y="198" width="63.0" height="19" fill="rgb(49,50,68)"/>
 <rect x="94.0" y="198" width="16.2" height="19" fill="rgb(49,50,68)"/>
@@ -85,8 +86,8 @@
 <rect x="328.0" y="369" width="414.0" height="19" fill="rgb(49,50,68)"/>
 <rect x="23.8" y="426" width="8.4" height="19" fill="rgb(30,30,46)"/>
 <rect x="31.6" y="426" width="141.0" height="19" fill="rgb(30,30,46)"/>
-<rect x="172.0" y="426" width="195.6" height="19" fill="rgb(30,30,46)"/>
-<rect x="367.0" y="426" width="367.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="172.0" y="426" width="156.6" height="19" fill="rgb(30,30,46)"/>
+<rect x="328.0" y="426" width="406.2" height="19" fill="rgb(30,30,46)"/>
 <rect x="733.6" y="426" width="8.4" height="19" fill="rgb(30,30,46)"/>
 <g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
 <text x="16.0" y="60" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
@@ -94,79 +95,82 @@
 <text x="468.4" y="60" fill="rgb(166,173,200)" xml:space="preserve"> backend: claude · feat/auth-lock* </text>
 <text x="741.4" y="60" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
 <text x="16.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="31.6" y="79" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve"> Sessions </text>
-<text x="109.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="117.4" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Commands ▾ </text>
-<text x="211.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="218.8" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Tools ▾ </text>
+<text x="23.8" y="79" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve"> Sessions </text>
+<text x="101.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="109.6" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Search </text>
+<text x="172.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="179.8" y="79" fill="rgb(249,226,175)" xml:space="preserve"> ★ Highlights </text>
 <text x="289.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="296.8" y="79" fill="rgb(205,214,244)" xml:space="preserve"> View ▾ </text>
-<text x="359.2" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="367.0" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Help </text>
-<text x="413.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="421.6" y="79" fill="rgb(243,139,168)" xml:space="preserve"> Quit </text>
-<text x="647.8" y="79" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Alt+S/C/T/V</text>
+<text x="296.8" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Commands▾ </text>
+<text x="382.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="390.4" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Tools▾ </text>
+<text x="452.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="460.6" y="79" fill="rgb(205,214,244)" xml:space="preserve"> View▾ </text>
+<text x="515.2" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="523.0" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Help </text>
+<text x="569.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="577.6" y="79" fill="rgb(243,139,168)" xml:space="preserve"> Quit </text>
 <text x="741.4" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="16.0" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="98" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · 1m ago</text>
 <text x="686.8" y="98" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">[1]</text>
-<text x="741.4" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="98" fill="rgb(166,173,200)" xml:space="preserve">▲</text>
 <text x="16.0" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="117" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Fix the 401 token refresh race condition in src/auth/session.ts</text>
-<text x="741.4" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="117" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="741.4" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="136" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="155" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="155" fill="rgb(137,180,250)" xml:space="preserve">├─▼ </text>
 <text x="62.8" y="155" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[-] 4 steps · 1 read · 1 edit · 1 bash (12.0s)</text>
-<text x="741.4" y="155" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="155" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="174" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="174" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
 <text x="94.0" y="174" fill="rgb(205,214,244)" xml:space="preserve">Thinking: Multiple concurrent 401 responses may trigger parallel refreshA…         </text>
-<text x="741.4" y="174" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="174" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="193" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
 <text x="94.0" y="193" fill="rgb(205,214,244)" xml:space="preserve">Read src/auth/session.ts                                                           </text>
-<text x="741.4" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="193" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="212" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="212" fill="rgb(88,91,112)" xml:space="preserve">│   ├── </text>
 <text x="94.0" y="212" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
 <text x="109.6" y="212" fill="rgb(249,226,175)" xml:space="preserve">Edit src/auth/session.ts (+3 -1)</text>
 <text x="663.4" y="212" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
-<text x="741.4" y="212" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="212" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="231" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="231" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="231" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  1 </text>
 <text x="125.2" y="231" fill="rgb(166,173,200)" xml:space="preserve">--- a/src/auth/session.ts</text>
-<text x="741.4" y="231" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="231" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="250" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="250" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="250" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  2 </text>
 <text x="125.2" y="250" fill="rgb(166,173,200)" xml:space="preserve">+++ b/src/auth/session.ts</text>
-<text x="741.4" y="250" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="250" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="269" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="269" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="269" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  3 </text>
 <text x="125.2" y="269" fill="rgb(137,220,235)" xml:space="preserve">@@ edit @@</text>
-<text x="741.4" y="269" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="269" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="288" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="288" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="288" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  4 </text>
 <text x="125.2" y="288" fill="rgb(243,139,168)" xml:space="preserve">- export async function refreshAccessToken() {</text>
-<text x="741.4" y="288" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="288" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="307" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="307" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="307" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  5 </text>
 <text x="125.2" y="307" fill="rgb(166,227,161)" xml:space="preserve">+ let </text>
 <text x="172.0" y="307" fill="rgb(17,17,27)" font-weight="700" xml:space="preserve">refreshPromise</text>
 <text x="281.2" y="307" fill="rgb(166,227,161)" xml:space="preserve">: Promise&lt;Token&gt; | null = null;</text>
-<text x="741.4" y="307" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="307" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="326" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="326" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="326" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  6 </text>
 <text x="125.2" y="326" fill="rgb(166,227,161)" xml:space="preserve">+ export async function refreshAccessToken() {</text>
-<text x="741.4" y="326" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="326" fill="rgb(137,180,250)" xml:space="preserve">█</text>
 <text x="16.0" y="345" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="345" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="345" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  7 </text>
@@ -175,28 +179,28 @@
 <text x="296.8" y="345" fill="rgb(166,227,161)" xml:space="preserve">) return </text>
 <text x="367.0" y="345" fill="rgb(17,17,27)" font-weight="700" xml:space="preserve">refreshPromise</text>
 <text x="476.2" y="345" fill="rgb(166,227,161)" xml:space="preserve">;</text>
-<text x="741.4" y="345" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="345" fill="rgb(88,91,112)" xml:space="preserve">░</text>
 <text x="16.0" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="364" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="364" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  8 </text>
 <text x="125.2" y="364" fill="rgb(88,91,112)" xml:space="preserve">── output ──</text>
-<text x="741.4" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="364" fill="rgb(88,91,112)" xml:space="preserve">░</text>
 <text x="16.0" y="383" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="383" fill="rgb(88,91,112)" xml:space="preserve">│   │   </text>
 <text x="94.0" y="383" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">  9 </text>
 <text x="125.2" y="383" fill="rgb(205,214,244)" xml:space="preserve">File updated successfully.</text>
-<text x="741.4" y="383" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="383" fill="rgb(88,91,112)" xml:space="preserve">░</text>
 <text x="16.0" y="402" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="402" fill="rgb(88,91,112)" xml:space="preserve">│   └── </text>
 <text x="94.0" y="402" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">★ </text>
 <text x="109.6" y="402" fill="rgb(166,227,161)" xml:space="preserve">Bash: npm test -- session.test.ts</text>
 <text x="382.6" y="402" fill="rgb(166,227,161)" xml:space="preserve">✓ exit 0</text>
 <text x="663.4" y="402" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> [PINNED]</text>
-<text x="741.4" y="402" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="741.4" y="402" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">▼</text>
 <text x="16.0" y="421" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────────────────────────┤</text>
 <text x="16.0" y="440" fill="rgb(88,91,112)" xml:space="preserve">└</text>
 <text x="31.6" y="440" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Match 1/2</text>
-<text x="367.0" y="440" fill="rgb(166,173,200)" xml:space="preserve">[j/k] move [→/←/Enter] fold [/] search [q] quit</text>
+<text x="328.0" y="440" fill="rgb(166,173,200)" xml:space="preserve">[↑↓] scroll [←→/Click] fold [Ctrl+F] search [q] quit</text>
 <text x="741.4" y="440" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
 </g>
 </g>

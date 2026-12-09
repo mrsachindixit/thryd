@@ -1,4 +1,4 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
 import type { AgentEvent } from "@thryd/core";
@@ -23,7 +23,7 @@ export interface OpenCodeBridgeOptions {
  * (with `--session` continuation after the first turn).
  */
 export class OpenCodeBridge extends EventEmitter {
-  private proc: ChildProcessWithoutNullStreams | null = null;
+  private proc: ChildProcess | null = null;
   private state: OpenCodeParserState = createOpenCodeParserState();
   private options: OpenCodeBridgeOptions;
   private closed = false;
@@ -60,7 +60,7 @@ export class OpenCodeBridge extends EventEmitter {
       timestamp: new Date().toISOString(),
     } satisfies AgentEvent);
 
-    const args = ["run", "--format", "json"];
+    const args = ["run", "--format", "json", "--thinking"];
     if (this.state.sessionID !== "opencode-session") {
       args.push("--session", this.state.sessionID);
     }
@@ -72,25 +72,29 @@ export class OpenCodeBridge extends EventEmitter {
     }
     args.push(text);
 
-    // On Windows, invoke via cmd.exe with shell:false to run npm .cmd shims without Node DEP0190 warnings
+    // On Windows, invoke via cmd.exe with shell:false to run npm .cmd shims without Node DEP0190 warnings.
+    // IMPORTANT: stdin MUST be "ignore" — `opencode run` blocks waiting for stdin EOF if stdin is an open pipe!
     const isWin = process.platform === "win32";
     const spawnBin = isWin ? (process.env.ComSpec ?? "cmd.exe") : bin;
     const spawnArgs = isWin ? ["/d", "/c", bin, ...args] : args;
 
-    this.proc = spawn(spawnBin, spawnArgs, {
+    const proc = spawn(spawnBin, spawnArgs, {
       cwd: this.options.cwd,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe"],
       shell: false,
       windowsHide: true,
     });
+    this.proc = proc;
 
-    const rl = createInterface({ input: this.proc.stdout, crlfDelay: Number.POSITIVE_INFINITY });
+    let turnCompleted = false;
+    const rl = createInterface({ input: proc.stdout, crlfDelay: Number.POSITIVE_INFINITY });
     rl.on("line", (line) => {
       const trimmed = line.trim();
       if (!trimmed) return;
       try {
         const parsed = JSON.parse(trimmed) as unknown;
         for (const ev of parseOpenCodeRecord(parsed, this.state)) {
+          if (ev.type === "TurnCompleted") turnCompleted = true;
           this.emit("event", ev satisfies AgentEvent);
         }
       } catch {
@@ -99,11 +103,11 @@ export class OpenCodeBridge extends EventEmitter {
     });
 
     let stderr = "";
-    this.proc.stderr.on("data", (chunk: Buffer) => {
+    proc.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
     });
 
-    this.proc.on("error", (err) => {
+    proc.on("error", (err) => {
       this.emit("event", {
         type: "Error",
         turnID,
@@ -112,14 +116,24 @@ export class OpenCodeBridge extends EventEmitter {
       } satisfies AgentEvent);
     });
 
-    this.proc.on("exit", (code) => {
+    proc.on("exit", (code) => {
       this.proc = null;
-      if (!this.closed && code !== 0 && code !== null) {
+      if (this.closed) return;
+      if (code !== 0 && code !== null) {
         this.emit("event", {
           type: "Error",
           turnID,
           message: stderr.trim() || `opencode exited with code ${code}`,
           fatal: true,
+        } satisfies AgentEvent);
+      }
+      if (!turnCompleted) {
+        this.emit("event", {
+          type: "TurnCompleted",
+          turnID,
+          usage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
+          durationMs: 0,
+          status: code !== 0 && code !== null ? "error" : "done",
         } satisfies AgentEvent);
       }
     });

@@ -1,24 +1,24 @@
 ┌─ thryd ───────────────────────────────────────────── backend: claude · main* ┐
-│  Sessions │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit          Alt+S/C/T/V │
-│ @you · 2m ago                                                         [1]    │
-│ Fix the 401 token refresh race condition in src/auth/session.ts              │
-│ │                                                                            │
-│ ├─▼ [-] 4 steps · 1 read · 1 edit · 1 bash (14.2s)                           │
-│ │   ├── Thinking: Multiple concurrent 401 responses may trigger parallel re… │
-│ │   ├── Read src/auth/session.ts                                             │
-│ │   ├── ★ Edit src/auth/session.ts (+3 -1)                          [PINNED] │
-│ │   │     1 --- a/src/auth/session.ts                                        │
-│ │   │     2 +++ b/src/auth/session.ts                                        │
-│ │   │     3 @@ edit @@                                                       │
-│ │   │     4 - export async function refreshAccessToken() {                   │
-│ │   │     5 + let refreshPromise: Promise<Token> | null = null;              │
-│ │   │     6 + export async function refreshAccessToken() {                   │
-│ │   │     7 +   if (refreshPromise) return refreshPromise;                   │
-│ │   │     8 ── output ──                                                     │
-│ │   │     9 File updated successfully.                                       │
-│ │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0               [PINNED] │
-│ │                                                                            │
-│ └─▶ @claude · 1m ago                                                         │
-│     Fixed the race condition by adding an in-flight `refreshPromise` lock    │
+│ Sessions │ Search │ ★ Highlights │ Commands▾ │ Tools▾ │ View▾ │ Help │ Quit  │
+│ @you · 2m ago                                                         [1]    ▲
+│ Fix the 401 token refresh race condition in src/auth/session.ts              █
+│ │                                                                            █
+│ ├─▼ [-] 4 steps · 1 read · 1 edit · 1 bash (14.2s)                           █
+│ │   ├── Thinking: Multiple concurrent 401 responses may trigger parallel re… █
+│ │   ├── Read src/auth/session.ts                                             █
+│ │   ├── ★ Edit src/auth/session.ts (+3 -1)                          [PINNED] █
+│ │   │     1 --- a/src/auth/session.ts                                        █
+│ │   │     2 +++ b/src/auth/session.ts                                        █
+│ │   │     3 @@ edit @@                                                       █
+│ │   │     4 - export async function refreshAccessToken() {                   █
+│ │   │     5 + let refreshPromise: Promise<Token> | null = null;              █
+│ │   │     6 + export async function refreshAccessToken() {                   █
+│ │   │     7 +   if (refreshPromise) return refreshPromise;                   █
+│ │   │     8 ── output ──                                                     █
+│ │   │     9 File updated successfully.                                       █
+│ │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0               [PINNED] █
+│ │                                                                            ░
+│ └─▶ @claude · 1m ago                                                     [−] ░
+│     Fixed the race condition by adding an in-flight `refreshPromise` lock    ▼
 ├──────────────────────────────────────────────────────────────────────────────┤
-└ NORMAL | Match 1/2           [j/k] move [→/←/Enter] fold [/] search [q] quit ┘
+└ NORMAL | Match 1/2      [↑↓] scroll [←→/Click] fold [Ctrl+F] search [q] quit ┘

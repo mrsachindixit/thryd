@@ -22,6 +22,8 @@ export interface ParsedCliArgs {
   version: boolean;
   backend?: BackendName;
   resume?: string;
+  model?: string;
+  permissionMode?: string;
   view?: string;
   exportPath?: string;
   redact: boolean;
@@ -30,6 +32,7 @@ export interface ParsedCliArgs {
   noColor: boolean;
   configPath?: string;
   prompt?: string;
+  extraArgs: string[];
 }
 
 export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
@@ -40,11 +43,16 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     keepOpen: false,
     ascii: false,
     noColor: false,
+    extraArgs: [],
   };
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
+    if (arg === "--") {
+      result.extraArgs.push(...argv.slice(i + 1));
+      break;
+    }
     if (arg === "-h" || arg === "--help") result.help = true;
     else if (arg === "-v" || arg === "--version") result.version = true;
     else if (arg === "--keep-open") result.keepOpen = true;
@@ -58,6 +66,12 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       }
     } else if ((arg === "--resume" || arg === "-r") && argv[i + 1]) {
       result.resume = argv[++i]!;
+    } else if (arg === "--model" && argv[i + 1]) {
+      result.model = argv[++i]!;
+    } else if ((arg === "--permission-mode" || arg === "--mode") && argv[i + 1]) {
+      result.permissionMode = argv[++i]!;
+    } else if (arg === "--dangerously-skip-permissions") {
+      result.permissionMode = "bypassPermissions";
     } else if (arg === "--view" && argv[i + 1]) {
       result.view = argv[++i]!;
     } else if (arg === "--export" && argv[i + 1]) {
@@ -66,6 +80,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       result.configPath = argv[++i]!;
     } else if (!arg.startsWith("-")) {
       positional.push(arg);
+    } else {
+      // Forward unknown native CLI flags cleanly to the underlying backend
+      result.extraArgs.push(arg);
     }
   }
 
@@ -101,25 +118,58 @@ const BACKEND_LABELS: Record<BackendName, string> = {
   agy: "Antigravity CLI",
 };
 
+const BACKEND_COLORS: Record<BackendName, string> = {
+  claude: "\x1b[1;38;2;137;180;250m", // Catppuccin Blue
+  pi: "\x1b[1;38;2;166;227;161m", // Catppuccin Green
+  opencode: "\x1b[1;38;2;203;166;247m", // Catppuccin Mauve
+  agy: "\x1b[1;38;2;116;199;236m", // Catppuccin Sapphire
+};
+
 /**
- * Interactive 1-key backend chooser using raw stdin (avoids readline.close()
+ * Interactive 1-key colorful backend chooser using raw stdin (avoids readline.close()
  * interfering with TerminalHost raw mode on Windows ConPTY).
  */
 async function promptBackendChoice(
   available: readonly BackendName[],
   defaultBackend: BackendName,
+  noColor = false,
 ): Promise<BackendName | null> {
-  process.stdout.write("\nthryd — Collapsible Conversation UI for AI Coding Agents\n\n");
-  process.stdout.write(`Detected ${available.length} coding CLIs on your PATH:\n`);
+  const useColor = !noColor && !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
+  const c = (code: string, text: string) => (useColor ? `${code}${text}\x1b[0m` : text);
+  const border = "\x1b[38;2;88;91;112m";
+  const accent = "\x1b[1;38;2;137;180;250m";
+  const muted = "\x1b[38;2;166;173;200m";
+  const gold = "\x1b[1;38;2;249;226;175m";
+  const bright = "\x1b[1;38;2;205;214;244m";
+
+  process.stdout.write("\n");
+  process.stdout.write(
+    `  ${c(border, "╭────────────────────────────────────────────────────────────╮")}\n`,
+  );
+  process.stdout.write(
+    `  ${c(border, "│")}  ${c(accent, "thryd")}  ${c(border, "·")}  ${c(bright, "Collapsible Conversation UI for AI Coding CLIs")}  ${c(border, "│")}\n`,
+  );
+  process.stdout.write(
+    `  ${c(border, "╰────────────────────────────────────────────────────────────╯")}\n\n`,
+  );
+  process.stdout.write(
+    `  ${c(muted, `Detected ${available.length} coding CLIs on your PATH — pick one to launch:`)}\n\n`,
+  );
   available.forEach((name, idx) => {
-    const label = BACKEND_LABELS[name].padEnd(16);
-    const defTag = name === defaultBackend ? "  <- default [Enter]" : "";
-    process.stdout.write(`  [${idx + 1}] ${name.padEnd(9)} (${label.trim()})${defTag}\n`);
+    const isDef = name === defaultBackend;
+    const pointer = isDef ? c(gold, "▸") : " ";
+    const numPill = c(isDef ? gold : muted, `[${idx + 1}]`);
+    const nameStyled = c(BACKEND_COLORS[name], name.padEnd(10));
+    const desc = c(muted, BACKEND_LABELS[name].padEnd(18));
+    const defTag = isDef ? c(gold, "★ default [Enter]") : "";
+    process.stdout.write(`   ${pointer} ${numPill} ${nameStyled} ${desc} ${defTag}\n`);
   });
   process.stdout.write(
-    `\nPress 1-${available.length} to launch, Enter for ${defaultBackend}, or Esc/q to cancel\n`,
+    `\n  ${c(bright, `Press 1-${available.length}`)} ${c(muted, "to launch  ·")}  ${c(gold, "Enter")} ${c(muted, `for ${defaultBackend}  ·`)}  ${c(muted, "Esc / q to cancel")}\n`,
   );
-  process.stdout.write("(Tip: skip this menu with `thryd --backend <name>`)\n");
+  process.stdout.write(
+    `  ${c(muted, "Tip: skip this picker anytime with `thryd --backend <name>`")}\n`,
+  );
 
   return new Promise<BackendName | null>((resolve) => {
     const wasRaw = Boolean((process.stdin as NodeJS.ReadStream & { isRaw?: boolean }).isRaw);
@@ -160,7 +210,10 @@ async function promptBackendChoice(
   });
 }
 
-export async function resolveBackend(explicit?: BackendName): Promise<BackendName | null> {
+export async function resolveBackend(
+  explicit?: BackendName,
+  noColor = false,
+): Promise<BackendName | null> {
   if (explicit) {
     const st = loadState();
     st.lastBackend = explicit;
@@ -192,7 +245,7 @@ export async function resolveBackend(explicit?: BackendName): Promise<BackendNam
     st.lastBackend && available.includes(st.lastBackend) ? st.lastBackend : available[0]!;
 
   if (process.stdin.isTTY && process.stdout.isTTY) {
-    const chosen = await promptBackendChoice(available, defaultBackend);
+    const chosen = await promptBackendChoice(available, defaultBackend, noColor);
     if (!chosen) return null;
     st.lastBackend = chosen;
     saveState(st);
@@ -250,6 +303,8 @@ Usage:
 
 Options:
   --backend <claude|pi|opencode|agy>  Select backend CLI (auto-detected if omitted)
+  --permission-mode <mode>         Permission mode (default|acceptEdits|plan|auto|bypassPermissions)
+  --model <model>                  Model override passed to the underlying CLI
   --resume, -r <session-id>        Resume an existing session by ID
   --view <session.jsonl|->         Open a transcript read-only ('-' reads stdin)
   --export <file.md|file.html>     Export --view transcript without launching TUI
@@ -258,6 +313,7 @@ Options:
   --ascii                          Use ASCII box-drawing characters
   --no-color                       Disable ANSI colors
   --config <path>                  Path to config.toml
+  -- <native-cli-flags...>         Pass any additional flags straight to the backend CLI
   -v, --version                    Show version
   -h, --help                       Show this help
 `);
@@ -266,10 +322,14 @@ Options:
 function createLiveBridge(
   backend: BackendName,
   cwd: string,
-  resumeID?: string,
+  opts: { resumeID?: string; model?: string; permissionMode?: string; extraArgs?: string[] },
 ): { handle: LiveBackendHandle; onEvent: (cb: (ev: any) => void) => void; start: () => void } {
   if (backend === "pi") {
-    const bridge = new PiBridge({ cwd, sessionFile: resumeID });
+    const bridge = new PiBridge({
+      cwd,
+      sessionFile: opts.resumeID,
+      extraArgs: opts.extraArgs,
+    });
     return {
       handle: bridge,
       onEvent: (cb) => bridge.on("event", cb),
@@ -277,7 +337,12 @@ function createLiveBridge(
     };
   }
   if (backend === "opencode") {
-    const bridge = new OpenCodeBridge({ cwd, sessionID: resumeID });
+    const bridge = new OpenCodeBridge({
+      cwd,
+      sessionID: opts.resumeID,
+      model: opts.model,
+      extraArgs: opts.extraArgs,
+    });
     return {
       handle: bridge,
       onEvent: (cb) => bridge.on("event", cb),
@@ -285,14 +350,32 @@ function createLiveBridge(
     };
   }
   if (backend === "agy") {
-    const bridge = new AgyBridge({ cwd, resumeSessionID: resumeID });
+    const agyMode =
+      opts.permissionMode === "acceptEdits" || opts.permissionMode === "accept-edits"
+        ? "accept-edits"
+        : opts.permissionMode === "auto" || opts.permissionMode === "plan"
+          ? opts.permissionMode
+          : undefined;
+    const bridge = new AgyBridge({
+      cwd,
+      resumeSessionID: opts.resumeID,
+      model: opts.model,
+      mode: agyMode,
+      extraArgs: opts.extraArgs,
+    });
     return {
       handle: bridge,
       onEvent: (cb) => bridge.on("event", cb),
       start: () => bridge.start(),
     };
   }
-  const bridge = new ClaudeBridge({ cwd, resumeSessionID: resumeID });
+  const bridge = new ClaudeBridge({
+    cwd,
+    resumeSessionID: opts.resumeID,
+    model: opts.model,
+    permissionMode: opts.permissionMode,
+    extraArgs: opts.extraArgs,
+  });
   return {
     handle: bridge,
     onEvent: (cb) => bridge.on("event", cb),
@@ -361,7 +444,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   }
 
   // Live session
-  const backendName = await resolveBackend(args.backend);
+  const backendName = await resolveBackend(args.backend, args.noColor);
   if (!backendName) {
     return detectAvailableBackends().length === 0 ? 1 : 0;
   }
@@ -375,18 +458,25 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
   }
 
-  const bridge = createLiveBridge(backendName, cwd, args.resume);
+  const bridge = createLiveBridge(backendName, cwd, {
+    resumeID: args.resume,
+    model: args.model,
+    permissionMode: args.permissionMode,
+    extraArgs: args.extraArgs,
+  });
   const app = new ThrydApp({
     initialSession: initialSession ?? {
       sessionID: args.resume ?? `thryd-${Date.now()}`,
       backend: backendName,
-      model: backendName,
+      model: args.model ?? backendName,
       cwd,
       turns: [],
       totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
       totalCostUSD: 0,
     },
     config,
+    configPath: args.configPath,
+    permissionMode: args.permissionMode ?? "default",
     keepOpen: args.keepOpen || !config.ui.auto_collapse,
     ascii: args.ascii,
     noColor: args.noColor,

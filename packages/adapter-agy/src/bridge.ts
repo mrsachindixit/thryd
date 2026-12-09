@@ -38,16 +38,17 @@ export class AgyBridge extends EventEmitter {
 
   start(): void {
     const bin = this.options.agyBin ?? "agy";
-    const args = ["--input-format=stream-json", "--output-format=stream-json", "-p="];
+    // Per agy CLI docs: `--input-format stream-json` MUST be paired with `--output-format stream-json`
+    // and MUST NOT pass `-p`. Default to `--mode=accept-edits` so headless file edits don't block on TTY review.
+    const args = ["--input-format=stream-json", "--output-format=stream-json"];
     if (this.options.resumeSessionID) {
       args.push(`--resume=${this.options.resumeSessionID}`);
     }
     if (this.options.model) {
       args.push(`--model=${this.options.model}`);
     }
-    if (this.options.mode) {
-      args.push(`--mode=${this.options.mode}`);
-    }
+    const mode = this.options.mode ?? "accept-edits";
+    args.push(`--mode=${mode}`);
     if (this.options.effort) {
       args.push(`--effort=${this.options.effort}`);
     }
@@ -117,7 +118,6 @@ export class AgyBridge extends EventEmitter {
     const payload = JSON.stringify({
       event: "user",
       message: {
-        role: "user",
         content: text,
       },
     });

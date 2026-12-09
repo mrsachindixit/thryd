@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 
 export interface UiConfig {
@@ -190,4 +190,58 @@ export function loadConfig(configPath?: string): ThrydConfig {
     }
   }
   return structuredClone(DEFAULT_CONFIG);
+}
+
+function escapeTomlString(s: string): string {
+  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
+}
+
+/** Serialize a ThrydConfig back to clean, human-editable TOML. */
+export function serializeConfigToml(config: ThrydConfig): string {
+  const lines: string[] = [
+    "[ui]",
+    `auto_collapse = ${config.ui.auto_collapse}`,
+    `show_line_numbers = ${config.ui.show_line_numbers}`,
+    `theme = "${escapeTomlString(config.ui.theme)}"`,
+    "",
+  ];
+
+  const keyEntries = Object.entries(config.keymap);
+  if (keyEntries.length > 0) {
+    lines.push("[keymap]");
+    for (const [k, v] of keyEntries) {
+      lines.push(`${k} = "${escapeTomlString(v)}"`);
+    }
+    lines.push("");
+  }
+
+  for (const h of config.highlights) {
+    lines.push("[[highlights]]");
+    lines.push(`name = "${escapeTomlString(h.name)}"`);
+    if (h.match_tool) lines.push(`match_tool = "${escapeTomlString(h.match_tool)}"`);
+    if (h.match_output) lines.push("match_output = true");
+    lines.push(`pattern = "${escapeTomlString(h.pattern)}"`);
+    lines.push(`color = "${escapeTomlString(h.color)}"`);
+    lines.push(`pin_when_collapsed = ${Boolean(h.pin_when_collapsed)}`);
+    if (h.auto_expand) lines.push("auto_expand = true");
+    if (h.bell) lines.push("bell = true");
+    lines.push("");
+  }
+
+  lines.push("[redact]");
+  const pats = config.redact.patterns.map((p) => `"${escapeTomlString(p)}"`).join(", ");
+  lines.push(`patterns = [${pats}]`);
+  lines.push("");
+  lines.push("[git]");
+  lines.push(`snapshot_max_age_days = ${config.git.snapshot_max_age_days}`);
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Persist ThrydConfig to disk (creating parent directories if needed). Returns saved file path. */
+export function saveConfig(config: ThrydConfig, configPath?: string): string {
+  const target = configPath ?? getDefaultConfigPath();
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, serializeConfigToml(config), "utf8");
+  return target;
 }

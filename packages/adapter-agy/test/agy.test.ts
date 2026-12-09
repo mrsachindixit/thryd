@@ -60,6 +60,71 @@ describe("@thryd/adapter-agy", () => {
     expect(session.turns[0]!.reply).toBe("Working tree is clean.");
   });
 
+  it("parses real agy v1.5+ nested step_update and result NDJSON envelopes", () => {
+    const state = createAgyParserState();
+    state.currentTurnID = "turn-1";
+    const events = [
+      ...parseAgyRecord(
+        {
+          event: "init",
+          conversation_id: "conv-live-42",
+          init: { cwd: "/repo", permission_mode: "accept-edits" },
+        },
+        state,
+      ),
+      ...parseAgyRecord(
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: "conv-live-42",
+            step_index: 0,
+            state: "DONE",
+            step_type: "user_input",
+          },
+        },
+        state,
+      ),
+      ...parseAgyRecord(
+        {
+          event: "step_update",
+          step_update: {
+            conversation_id: "conv-live-42",
+            step_index: 1,
+            state: "ACTIVE",
+            step_type: "agent_response",
+            text_delta: "Hi there, friend!",
+          },
+        },
+        state,
+      ),
+      ...parseAgyRecord(
+        {
+          event: "result",
+          result: {
+            conversation_id: "conv-live-42",
+            status: "SUCCESS",
+            response: "Hi there, friend!\n",
+            duration_seconds: 13.75,
+            num_turns: 1,
+            usage: { input_tokens: 10250, output_tokens: 72, cache_read_tokens: 0 },
+          },
+        },
+        state,
+      ),
+    ];
+
+    const session = groupEvents([
+      { type: "UserPrompt", turnID: "turn-1", text: "Say hi", timestamp: "2026-12-09T09:00:00Z" },
+      ...events,
+    ]);
+    expect(session.sessionID).toBe("conv-live-42");
+    expect(session.turns).toHaveLength(1);
+    expect(session.turns[0]!.reply).toBe("Hi there, friend!");
+    expect(session.turns[0]!.status).toBe("done");
+    expect(session.turns[0]!.durationMs).toBe(13750);
+    expect(session.turns[0]!.usage.inputTokens).toBe(10250);
+  });
+
   it("discovers agy conversation transcripts read-only from brain dir", () => {
     const dir = mkdtempSync(join(tmpdir(), "thryd-agy-brain-"));
     try {

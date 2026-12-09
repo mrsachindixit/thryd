@@ -1,5 +1,32 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import type { ScreenBuffer } from "./screen.js";
+
+/** Read plain text from the OS clipboard (Windows PowerShell / macOS pbpaste / Linux xclip|wl-paste). */
+export function pasteFromClipboard(): string {
+  try {
+    if (process.platform === "win32") {
+      const out = execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"],
+        { encoding: "utf8", windowsHide: true, timeout: 2500 },
+      );
+      return out.replace(/\r\n/g, "\n").replace(/\n$/, "");
+    }
+    if (process.platform === "darwin") {
+      return execFileSync("pbpaste", [], { encoding: "utf8", timeout: 2000 });
+    }
+    try {
+      return execFileSync("xclip", ["-o", "-selection", "clipboard"], {
+        encoding: "utf8",
+        timeout: 2000,
+      });
+    } catch {
+      return execFileSync("wl-paste", ["--no-newline"], { encoding: "utf8", timeout: 2000 });
+    }
+  } catch {
+    return "";
+  }
+}
 
 /** Copy text using OSC 52 and native OS clipboard fallback. */
 export function copyToClipboard(text: string): void {
@@ -36,6 +63,8 @@ export function sendNotification(title: string): void {
 export class TerminalHost {
   private prevBuffer: ScreenBuffer | null = null;
   private active = false;
+  private mouseEnabled = true;
+  private pasteBuffer: string | null = null;
   private onInputCallback: ((chunk: string) => void) | null = null;
   private onResizeCallback: ((width: number, height: number) => void) | null = null;
   private cleanupBound: () => void;
@@ -45,13 +74,45 @@ export class TerminalHost {
   constructor() {
     this.cleanupBound = () => this.stop();
     this.dataBound = (buf: Buffer) => {
-      this.onInputCallback?.(buf.toString("utf8"));
+      const text = buf.toString("utf8");
+      // Reassemble bracketed paste sequences that arrive split across stdin chunks
+      if (this.pasteBuffer !== null) {
+        this.pasteBuffer += text;
+        const endIdx = this.pasteBuffer.indexOf("\x1b[201~");
+        if (endIdx !== -1) {
+          const complete = this.pasteBuffer.slice(0, endIdx + 6);
+          const rest = this.pasteBuffer.slice(endIdx + 6);
+          this.pasteBuffer = null;
+          this.onInputCallback?.(complete);
+          if (rest) this.onInputCallback?.(rest);
+        }
+        return;
+      }
+      const startIdx = text.indexOf("\x1b[200~");
+      if (startIdx !== -1 && text.indexOf("\x1b[201~", startIdx + 6) === -1) {
+        const before = text.slice(0, startIdx);
+        if (before) this.onInputCallback?.(before);
+        this.pasteBuffer = text.slice(startIdx);
+        return;
+      }
+      this.onInputCallback?.(text);
     };
     this.resizeBound = () => {
       const { width, height } = this.getSize();
       this.prevBuffer = null;
       this.onResizeCallback?.(width, height);
     };
+  }
+
+  /** Toggle SGR mouse tracking so users can switch between clickable menus and raw terminal drag-select. */
+  setMouseCapture(enabled: boolean): void {
+    this.mouseEnabled = enabled;
+    if (!this.active) return;
+    process.stdout.write(enabled ? "\x1b[?1000;1006h" : "\x1b[?1000;1006l");
+  }
+
+  isMouseCaptureEnabled(): boolean {
+    return this.mouseEnabled;
   }
 
   getSize(): { width: number; height: number } {
@@ -105,7 +166,11 @@ export class TerminalHost {
       if (process.stdin.isTTY) {
         process.stdin.setRawMode(true);
       }
-      process.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000;1006h\x1b[?2004h");
+      process.stdout.write(
+        this.mouseEnabled
+          ? "\x1b[?1049h\x1b[?25l\x1b[?1000;1006h\x1b[?2004h"
+          : "\x1b[?1049h\x1b[?25l\x1b[?2004h",
+      );
       this.prevBuffer = null;
     }
   }

@@ -58,6 +58,7 @@ export interface LayoutOptions {
   theme: ThemePalette;
   glyphs: GlyphSet;
   collapsedTurns: ReadonlySet<string>;
+  collapsedReplies?: ReadonlySet<string>;
   expandedSteps: ReadonlySet<string>;
   showLineNumbers: boolean;
   spinnerFrame: number;
@@ -226,7 +227,7 @@ function appendStepTree(
   }
 }
 
-/** Lay out the visible/filtered turns into forum-threaded rows and focus targets. */
+/** Lay out the visible/filtered turns into collapsible conversation rows and focus targets. */
 export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
   const { session, turns, width, theme, glyphs, collapsedTurns } = opts;
   const rows: RenderedRow[] = [];
@@ -535,10 +536,11 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
       });
     }
 
-    // Main assistant reply
+    // Main assistant reply (collapsible!)
     if (turn.reply || turn.errorMessage || turn.status === "interrupted") {
       const replyFocusId = `reply:${turn.id}`;
       const replyTime = formatRelativeTime(turn.endedAt ?? turn.startedAt, nowMs);
+      const isReplyCollapsed = Boolean(opts.collapsedReplies?.has(turn.id));
       focusTargets.push({
         id: replyFocusId,
         kind: "reply",
@@ -547,22 +549,63 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
         rowIndex: rows.length,
       });
 
-      rows.push({
-        segments: [
+      const replyLines = turn.reply ? wrapText(turn.reply, contentWidth - 4) : [];
+
+      if (isReplyCollapsed && turn.reply) {
+        const firstLine = (turn.reply.split(/\r?\n/).find((l) => l.trim().length > 0) ?? "").trim();
+        const prefixText = `[+] @${session.backend} · ${replyTime}`;
+        const countTag = ` (${replyLines.length} lines)`;
+        const avail = Math.max(
+          10,
+          width - 4 - glyphs.branchReply.length - 1 - prefixText.length - 3 - countTag.length,
+        );
+        const preview = firstLine.length > avail ? `${firstLine.slice(0, avail - 1)}…` : firstLine;
+        rows.push({
+          segments: [
+            { x: 2, text: `${glyphs.branchReply} `, style: { fg: theme.border } },
+            {
+              x: 2 + glyphs.branchReply.length + 1,
+              text: prefixText,
+              style: { fg: theme.assistantHeader, bold: true },
+            },
+            {
+              x: 2 + glyphs.branchReply.length + 1 + prefixText.length,
+              text: ` — ${preview}${countTag}`,
+              style: { fg: theme.muted },
+            },
+          ],
+          focusId: replyFocusId,
+          turnIndex: turn.index,
+          rawText: `${prefixText} — ${preview}${countTag}`,
+        });
+      } else {
+        const replyHeaderSegs: RenderedRow["segments"] = [
           { x: 2, text: `${glyphs.branchReply} `, style: { fg: theme.border } },
           {
             x: 2 + glyphs.branchReply.length + 1,
             text: `@${session.backend} · ${replyTime}`,
             style: { fg: theme.assistantHeader, bold: true },
           },
-        ],
-        focusId: replyFocusId,
-        turnIndex: turn.index,
-        rawText: `@${session.backend}`,
-      });
+        ];
+        if (replyLines.length >= 2) {
+          const foldHint = glyphs.vert === "|" ? "[-]" : "[−]";
+          if (width - 4 > `@${session.backend} · ${replyTime}`.length + foldHint.length + 8) {
+            replyHeaderSegs.push({
+              x: width - 2 - foldHint.length,
+              text: foldHint,
+              style: { fg: theme.muted, dim: true },
+            });
+          }
+        }
+        rows.push({
+          segments: replyHeaderSegs,
+          focusId: replyFocusId,
+          turnIndex: turn.index,
+          rawText: `@${session.backend}`,
+        });
+      }
 
-      if (turn.reply) {
-        const replyLines = wrapText(turn.reply, contentWidth - 4);
+      if (turn.reply && !isReplyCollapsed) {
         let inCodeFence = false;
         for (let ri = 0; ri < replyLines.length; ri++) {
           const line = replyLines[ri]!;

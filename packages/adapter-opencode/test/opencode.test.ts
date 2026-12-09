@@ -21,6 +21,40 @@ describe("@thryd/adapter-opencode", () => {
     expect(turn.usage.inputTokens).toBe(300);
   });
 
+  it("parses real opencode run --format json output with numeric timestamps", () => {
+    const raw = [
+      JSON.stringify({
+        type: "step_start",
+        timestamp: 1796793695476,
+        sessionID: "ses_live_1",
+        part: { id: "prt_1", type: "step-start" },
+      }),
+      JSON.stringify({
+        type: "text",
+        timestamp: 1796793695476,
+        sessionID: "ses_live_1",
+        part: { id: "prt_2", type: "text", text: "Hi there friend" },
+      }),
+      JSON.stringify({
+        type: "step_finish",
+        timestamp: 1796793696960,
+        sessionID: "ses_live_1",
+        part: {
+          reason: "stop",
+          tokens: { input: 8212, output: 5, cache: { read: 1792 } },
+          cost: 0.00124,
+        },
+      }),
+    ].join("\n");
+    const session = groupEvents(parseOpenCodeJsonl(raw), { backend: "opencode" });
+    expect(session.sessionID).toBe("ses_live_1");
+    expect(session.turns).toHaveLength(1);
+    expect(session.turns[0]!.reply).toBe("Hi there friend");
+    expect(session.turns[0]!.status).toBe("done");
+    expect(session.turns[0]!.usage.inputTokens).toBe(8212);
+    expect(session.turns[0]!.costUSD).toBeCloseTo(0.00124);
+  });
+
   it("parses OpenCode server SSE streams including permission.updated events", () => {
     const sse = [
       `data: ${JSON.stringify({ type: "session.created", properties: { info: { id: "sse-1", directory: "/app" } } })}`,

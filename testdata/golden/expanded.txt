@@ -1,5 +1,5 @@
 ┌─ thryd ───────────────────────────────────────────── backend: claude · main* ┐
-│  Sessions │ Commands ▾ │ Tools ▾ │ View ▾ │ Help │ Quit          Alt+S/C/T/V │
+│ Sessions │ Search │ ★ Highlights │ Commands▾ │ Tools▾ │ View▾ │ Help │ Quit  │
 │ @you · 2m ago                                                         [1]    │
 │ Fix the 401 token refresh race condition in src/auth/session.ts              │
 │ │                                                                            │
@@ -9,7 +9,7 @@
 │ │   ├── ★ Edit src/auth/session.ts (+3 -1)                          [PINNED] │
 │ │   └── ★ Bash: npm test -- session.test.ts  ✓ exit 0               [PINNED] │
 │ │                                                                            │
-│ └─▶ @claude · 1m ago                                                         │
+│ └─▶ @claude · 1m ago                                                     [−] │
 │     Fixed the race condition by adding an in-flight `refreshPromise` lock    │
 │     in `refreshAccessToken()`. Concurrent 401 responses now await the same   │
 │     refresh request, and all 14 auth tests pass.                             │

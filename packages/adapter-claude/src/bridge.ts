@@ -8,6 +8,8 @@ export interface ClaudeBridgeOptions {
   cwd: string;
   resumeSessionID?: string;
   claudeBin?: string;
+  model?: string;
+  permissionMode?: string;
   extraArgs?: string[];
 }
 
@@ -15,6 +17,7 @@ export interface PermissionDecision {
   requestID: string;
   allow: boolean;
   message?: string;
+  updatedInput?: unknown;
 }
 
 /**
@@ -33,6 +36,7 @@ export class ClaudeBridge extends EventEmitter {
 
   start(): void {
     const bin = this.options.claudeBin ?? "claude";
+    const extra = this.options.extraArgs ?? [];
     const args = [
       "-p",
       "--output-format",
@@ -45,11 +49,28 @@ export class ClaudeBridge extends EventEmitter {
       "--include-partial-messages",
       "--forward-subagent-text",
     ];
+    // Route tool permission prompts over stdio control_request/control_response so
+    // thryd's inline APPROVAL card works for Write/Edit/Bash instead of silent auto-deny.
+    if (!extra.includes("--permission-prompt-tool")) {
+      args.push("--permission-prompt-tool", "stdio");
+    }
+    if (this.options.permissionMode && !extra.includes("--permission-mode")) {
+      args.push("--permission-mode", this.options.permissionMode);
+      if (
+        this.options.permissionMode === "bypassPermissions" &&
+        !extra.includes("--allow-dangerously-skip-permissions")
+      ) {
+        args.push("--allow-dangerously-skip-permissions");
+      }
+    }
+    if (this.options.model && !extra.includes("--model")) {
+      args.push("--model", this.options.model);
+    }
     if (this.options.resumeSessionID) {
       args.push("--resume", this.options.resumeSessionID);
     }
-    if (this.options.extraArgs) {
-      args.push(...this.options.extraArgs);
+    if (extra.length > 0) {
+      args.push(...extra);
     }
 
     this.proc = spawn(bin, args, {
@@ -126,10 +147,27 @@ export class ClaudeBridge extends EventEmitter {
     if (!this.proc || this.closed) return;
     const payload = JSON.stringify({
       type: "control_response",
-      request_id: decision.requestID,
-      response: decision.allow
-        ? { behavior: "allow" }
-        : { behavior: "deny", message: decision.message ?? "Denied by user in thryd" },
+      response: {
+        subtype: "success",
+        request_id: decision.requestID,
+        response: decision.allow
+          ? { behavior: "allow", updatedInput: decision.updatedInput ?? {} }
+          : { behavior: "deny", message: decision.message ?? "Denied by user in thryd" },
+      },
+    });
+    this.proc.stdin.write(`${payload}\n`);
+  }
+
+  /** Dynamically switch Claude Code's permission mode mid-session via stream-json control_request. */
+  setPermissionMode(mode: string): void {
+    if (!this.proc || this.closed) return;
+    const payload = JSON.stringify({
+      type: "control_request",
+      request_id: `mode-${Date.now()}`,
+      request: {
+        subtype: "set_permission_mode",
+        mode,
+      },
     });
     this.proc.stdin.write(`${payload}\n`);
   }
@@ -139,8 +177,10 @@ export class ClaudeBridge extends EventEmitter {
     try {
       const payload = JSON.stringify({
         type: "control_request",
-        subtype: "interrupt",
         request_id: `int-${Date.now()}`,
+        request: {
+          subtype: "interrupt",
+        },
       });
       this.proc.stdin.write(`${payload}\n`);
     } catch {

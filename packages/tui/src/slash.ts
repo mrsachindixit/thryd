@@ -19,8 +19,20 @@ export const THRYD_SLASH_COMMANDS: readonly SlashCommandItem[] = [
   {
     name: "/thryd-help",
     source: "thryd",
-    description: "Show thryd keyboard shortcuts & help overlay",
+    description: "Show thryd visual controls & keyboard shortcuts",
     thrydCommand: "help",
+  },
+  {
+    name: "/thryd-highlights",
+    source: "thryd",
+    description: "Manage custom ★ watchlist highlights (add/delete rules live)",
+    thrydCommand: "highlights",
+  },
+  {
+    name: "/thryd-mode",
+    source: "thryd",
+    description: "Switch permission mode (default | acceptEdits | plan | auto)",
+    thrydCommand: "mode",
   },
   {
     name: "/thryd-theme",

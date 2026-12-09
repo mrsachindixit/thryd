@@ -39,7 +39,10 @@ export function parseOpenCodeRecord(raw: unknown, state: OpenCodeParserState): A
   const obj = asRecord(raw);
   if (!obj) return [];
   const events: AgentEvent[] = [];
-  const ts = asString(obj.timestamp, new Date().toISOString());
+  const ts =
+    typeof obj.timestamp === "number"
+      ? new Date(obj.timestamp).toISOString()
+      : asString(obj.timestamp, new Date().toISOString());
   const type = asString(obj.type);
   const props = asRecord(obj.properties) ?? obj;
 

@@ -356,11 +356,89 @@ export function parseAgyRecord(raw: unknown, state: AgyParserState): AgentEvent[
     return events;
   }
 
-  if (type === "result") {
+  // --- Live `agy --input-format=stream-json --output-format=stream-json` `step_update` events ---
+  if (type === "step_update") {
+    const su = asRecord(obj.step_update) ?? obj;
+    if (typeof su.conversation_id === "string" && su.conversation_id) {
+      state.sessionID = su.conversation_id;
+    }
+    const stepType = asString(su.step_type).toLowerCase();
+    const stepState = asString(su.state).toUpperCase();
+    const stepIdx = typeof su.step_index === "number" ? `agy-step-${su.step_index}` : undefined;
     const turnID = state.currentTurnID ?? `turn-${++state.turnCounter}`;
     state.currentTurnID = turnID;
-    const isError = Boolean(obj.is_error) || asString(obj.status) === "error";
-    const resultText = asString(obj.result ?? obj.response ?? obj.content);
+
+    if (stepType === "user_input") {
+      return events;
+    }
+
+    const thinkingDelta = asString(su.thinking_delta ?? su.thinking);
+    if (thinkingDelta) {
+      events.push({
+        type: "Thinking",
+        turnID,
+        stepID: stepIdx ?? `thinking-${turnID}`,
+        text: thinkingDelta,
+        timestamp: ts,
+      });
+    }
+
+    const textDelta = asString(su.text_delta ?? su.delta);
+    if (textDelta) {
+      events.push({
+        type: "AssistantText",
+        turnID,
+        text: textDelta,
+        isFinal: false,
+        timestamp: ts,
+      });
+    }
+
+    const toolName = asString(su.tool_name ?? su.tool);
+    if (toolName) {
+      const callId = asString(
+        su.tool_call_id ?? su.call_id,
+        stepIdx ?? `step-${++state.stepCounter}`,
+      );
+      if (stepState === "ACTIVE" || stepState === "RUNNING" || su.input || su.args) {
+        events.push({
+          type: "ToolCall",
+          turnID,
+          stepID: callId,
+          tool: toolName,
+          input: parseAgyToolArgs(su.input ?? su.args),
+          timestamp: ts,
+        });
+      }
+      if (stepState === "DONE" || stepState === "ERROR" || su.output !== undefined) {
+        const output = asString(su.output ?? su.error);
+        const isError = stepState === "ERROR" || Boolean(su.is_error || su.error);
+        events.push({
+          type: "ToolResult",
+          turnID,
+          stepID: callId,
+          output,
+          isError,
+          exitCode: parseExitCode(output, isError),
+        });
+      }
+    }
+    return events;
+  }
+
+  if (type === "result") {
+    const resObj = asRecord(obj.result) ?? obj;
+    if (typeof resObj.conversation_id === "string" && resObj.conversation_id) {
+      state.sessionID = resObj.conversation_id;
+    }
+    const turnID = state.currentTurnID ?? `turn-${++state.turnCounter}`;
+    state.currentTurnID = turnID;
+    const statusStr = asString(resObj.status).toLowerCase();
+    const isError = Boolean(resObj.is_error ?? obj.is_error) || statusStr === "error";
+    const resultText = asString(
+      typeof obj.result === "string" ? obj.result : undefined,
+      asString(resObj.response ?? resObj.content ?? obj.response ?? obj.content),
+    ).trimEnd();
     if (resultText && !isError) {
       events.push({
         type: "AssistantText",
@@ -374,16 +452,29 @@ export function parseAgyRecord(raw: unknown, state: AgyParserState): AgentEvent[
       events.push({
         type: "Error",
         turnID,
-        message: resultText || asString(obj.error, "agy execution error"),
+        message: resultText || asString(resObj.error ?? obj.error, "agy execution error"),
         fatal: true,
       });
     }
+    const durationMs =
+      typeof resObj.duration_ms === "number"
+        ? resObj.duration_ms
+        : typeof resObj.duration_seconds === "number"
+          ? Math.round(resObj.duration_seconds * 1000)
+          : typeof obj.duration_ms === "number"
+            ? obj.duration_ms
+            : 0;
     events.push({
       type: "TurnCompleted",
       turnID,
-      usage: parseUsage(obj),
-      costUSD: typeof obj.total_cost_usd === "number" ? obj.total_cost_usd : undefined,
-      durationMs: typeof obj.duration_ms === "number" ? obj.duration_ms : 0,
+      usage: parseUsage(resObj),
+      costUSD:
+        typeof resObj.total_cost_usd === "number"
+          ? resObj.total_cost_usd
+          : typeof obj.total_cost_usd === "number"
+            ? obj.total_cost_usd
+            : undefined,
+      durationMs,
       status: isError ? "error" : "done",
     });
     return events;

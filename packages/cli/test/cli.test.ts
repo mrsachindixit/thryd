@@ -68,9 +68,24 @@ describe("thryd CLI", () => {
     }
   });
 
-  it("accepts all four backends including agy", () => {
+  it("accepts all four backends including agy and forwards permission/model/passthrough flags", () => {
     expect(parseCliArgs(["--backend", "agy"]).backend).toBe("agy");
     expect(parseCliArgs(["--backend", "pi"]).backend).toBe("pi");
     expect(parseCliArgs(["--backend", "opencode"]).backend).toBe("opencode");
+
+    const withFlags = parseCliArgs([
+      "--backend",
+      "claude",
+      "--permission-mode",
+      "acceptEdits",
+      "--model",
+      "sonnet",
+      "--",
+      "--add-dir",
+      "/shared",
+    ]);
+    expect(withFlags.permissionMode).toBe("acceptEdits");
+    expect(withFlags.model).toBe("sonnet");
+    expect(withFlags.extraArgs).toEqual(["--add-dir", "/shared"]);
   });
 });

@@ -83,7 +83,7 @@ bell = true
       typeKeys(app, "\x1b");
       const normalText = app.renderToBuffer(96, 20).toPlainText();
       expect(normalText).toContain("Press i or click here to type a prompt");
-      expect(normalText).toContain("[:q] quit");
+      expect(normalText).toContain("[q] quit");
 
       // Verify cursor movement (←/→/Home/End/Ctrl+W) & safe Ctrl+C clearing inside INSERT mode
       typeKeys(app, "ihello wrold");
@@ -175,9 +175,15 @@ bell = true
     expect(app.getMode()).toBe("APPROVAL");
     expect(app.renderToBuffer(96, 24).toPlainText()).toContain("APPROVAL REQUIRED: Bash");
 
-    // Approve once with 'y'
+    // Approve once with 'y' (passes updatedInput for Claude --permission-prompt-tool stdio)
     typeKeys(app, "y");
-    expect(permissionDecisions).toEqual([{ requestID: "req-javac-1", allow: true }]);
+    expect(permissionDecisions).toEqual([
+      {
+        requestID: "req-javac-1",
+        allow: true,
+        updatedInput: { command: "javac src/HelloWorld.java && java -cp src HelloWorld" },
+      },
+    ]);
     expect(app.getMode()).toBe("NORMAL");
 
     app.pushEvent({
@@ -424,28 +430,36 @@ bell = true
       cwd: "/workspace",
     });
 
-    // 1. Top menu bar renders at row y = 1 with session count & all menus
-    const baseText = app.renderToBuffer(96, 24).toPlainText();
+    // 1. Top menu bar renders at row y = 1 with active CLI session count & all everyday menus
+    const baseText = app.renderToBuffer(106, 24).toPlainText();
     const row1 = baseText.split("\n")[1] ?? "";
-    expect(row1).toContain("Sessions (2)");
-    expect(row1).toContain("Commands ▾");
-    expect(row1).toContain("Tools ▾");
-    expect(row1).toContain("View ▾");
+    expect(row1).toContain("Sessions (1)");
+    expect(row1).toContain("Search");
+    expect(row1).toContain("★ Highlights");
+    expect(row1).toContain("Commands▾");
+    expect(row1).toContain("Mode▾");
+    expect(row1).toContain("Tools▾");
+    expect(row1).toContain("View▾");
     expect(row1).toContain("Help");
     expect(row1).toContain("Quit");
 
-    // 2. Alt+S opens multi-backend Sessions Picker & Enter switches to selected session
+    // 2. Alt+S opens Sessions Picker scoped to active backend (claude) by default; Tab toggles All CLIs!
     typeKeys(app, "\x1bs");
-    const sessView = app.renderToBuffer(96, 24).toPlainText();
-    expect(sessView).toContain("Refactor auth middleware");
-    expect(sessView).toContain("Fix Spring Boot startup");
+    const claudeOnlyView = app.renderToBuffer(106, 24).toPlainText();
+    expect(claudeOnlyView).toContain("Sessions: claude (1)");
+    expect(claudeOnlyView).toContain("Refactor auth middleware");
+    expect(claudeOnlyView).not.toContain("Fix Spring Boot startup");
+    typeKeys(app, "\t"); // Tab toggles to All CLIs (2)
+    const allCliView = app.renderToBuffer(106, 24).toPlainText();
+    expect(allCliView).toContain("Sessions: All CLIs (2)");
+    expect(allCliView).toContain("Fix Spring Boot startup");
     typeKeys(app, "\r");
     await Promise.resolve();
     expect(switchedToId).toBe("sess-claude-1");
 
     // 3. Alt+C opens Commands dropdown showing /usage and Enter dispatches to backend
     typeKeys(app, "\x1bc");
-    const cmdView = app.renderToBuffer(96, 24).toPlainText();
+    const cmdView = app.renderToBuffer(106, 24).toPlainText();
     expect(cmdView).toContain("claude Commands");
     expect(cmdView).toContain("/usage");
     // Move down to /usage (2nd item after /compact or locate it cleanly)
@@ -460,24 +474,126 @@ bell = true
 
     // 4. Alt+T opens Tools dropdown, Right arrow cycles to View dropdown, Esc closes it
     typeKeys(app, "\x1bt");
-    expect(app.renderToBuffer(96, 24).toPlainText()).toContain("Quickfix: files & errors");
+    expect(app.renderToBuffer(106, 24).toPlainText()).toContain("Copy focused reply / output");
     typeKeys(app, "\x1b[C"); // Right arrow -> View dropdown
-    const viewMenu = app.renderToBuffer(96, 24).toPlainText();
+    const viewMenu = app.renderToBuffer(106, 24).toPlainText();
     expect(viewMenu).toContain("View & Themes");
-    expect(viewMenu).toContain("Theme: Nord");
+    expect(viewMenu).toContain("Collapse all agent responses");
     typeKeys(app, "\x1b"); // Esc closes dropdown
-    expect(app.renderToBuffer(96, 24).toPlainText()).not.toContain("View & Themes");
+    expect(app.renderToBuffer(106, 24).toPlainText()).not.toContain("View & Themes");
 
     // 5. Clicking "Help" on row y = 1 (1-based row 2) toggles Help overlay
     const helpCol = row1.indexOf("Help") + 2;
     typeKeys(app, `\x1b[<0;${helpCol};2M`);
-    expect(app.renderToBuffer(96, 24).toPlainText()).toContain("thryd Keybindings");
+    expect(app.renderToBuffer(106, 24).toPlainText()).toContain("Everyday & Visual Controls");
     typeKeys(app, "\x1b");
 
     // 6. Clicking "Quit" on row y = 1 (1-based row 2) quits cleanly
     const quitCol = row1.indexOf("Quit") + 2;
     typeKeys(app, `\x1b[<0;${quitCol};2M`);
     expect(quitCalled).toBe(true);
+  });
+
+  it("supports interactive ★ Highlights manager, Permission Mode switcher, collapsible @agent replies, scrollbar, Ctrl+F & q quit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "thryd-ux-"));
+    const cfgPath = join(dir, "config.toml");
+    const modeChanges: string[] = [];
+    let quitCalled = false;
+
+    try {
+      const app = new ThrydApp({
+        config: structuredClone(DEFAULT_CONFIG),
+        configPath: cfgPath,
+        noColor: true,
+        readOnly: false,
+        onQuit: () => {
+          quitCalled = true;
+        },
+        backend: {
+          sendPrompt: () => undefined,
+          setPermissionMode: (m) => modeChanges.push(m),
+          interrupt: () => undefined,
+          close: () => undefined,
+        },
+        nowMs: Date.parse("2026-12-09T09:30:00Z"),
+      });
+
+      app.pushEvent({
+        type: "SessionStarted",
+        sessionID: "ux-live",
+        backend: "claude",
+        model: "claude-sonnet",
+        cwd: "/workspace",
+      });
+      app.pushEvent({
+        type: "UserPrompt",
+        turnID: "t1",
+        text: "Explain permissions in detail",
+        timestamp: "2026-12-09T09:29:00Z",
+      });
+      const longReply = Array.from(
+        { length: 22 },
+        (_, i) => `Line ${i + 1}: Claude permission explanation detail for HelloWorld.java.`,
+      ).join("\n");
+      app.pushEvent({
+        type: "AssistantText",
+        turnID: "t1",
+        text: longReply,
+        isFinal: true,
+      });
+      app.pushEvent({
+        type: "TurnCompleted",
+        turnID: "t1",
+        usage: { inputTokens: 200, outputTokens: 250, cacheRead: 0 },
+        durationMs: 1200,
+      });
+
+      // Exit INSERT mode cleanly
+      typeKeys(app, "\x1b");
+
+      // 1. Long reply overflows 18-row viewport -> interactive right-edge scrollbar (▲ / █ / ▼) appears!
+      const scrolledText = app.renderToBuffer(96, 18).toPlainText();
+      expect(scrolledText).toContain("▲");
+      expect(scrolledText).toContain("▼");
+      expect(scrolledText).toContain("█");
+
+      // 2. Collapse Claude's long reply directly with ← / Enter on @claude!
+      typeKeys(app, "gg"); // focus @you
+      typeKeys(app, "j"); // focus @claude reply
+      typeKeys(app, "\x1b[D"); // Left arrow collapses reply!
+      const foldedReply = app.renderToBuffer(96, 18).toPlainText();
+      expect(foldedReply).toContain("[+] @claude");
+      expect(foldedReply).toContain("(22 lines)");
+      typeKeys(app, "\x1b[C"); // Right arrow expands reply back!
+      expect(app.renderToBuffer(96, 18).toPlainText()).toContain("Line 1: Claude permission");
+
+      // 3. Ctrl+F opens Search immediately
+      typeKeys(app, "\x06");
+      expect(app.getMode()).toBe("SEARCH");
+      typeKeys(app, "\x1b");
+
+      // 4. Interactive ★ Highlights manager (Alt+L -> add rule -> saved to config.toml!)
+      typeKeys(app, "\x1bl");
+      expect(app.renderToBuffer(96, 22).toPlainText()).toContain("★ Watchlist Highlights");
+      typeKeys(app, "aHelloWorld\rJava Hello\r\r");
+      expect(readFileSync(cfgPath, "utf8")).toContain('name = "Java Hello"');
+      expect(readFileSync(cfgPath, "utf8")).toContain('pattern = "HelloWorld"');
+      typeKeys(app, "\x1b");
+
+      // 5. Permission Mode dropdown (Alt+M -> select Auto-accept file writes & edits)
+      typeKeys(app, "\x1bm");
+      const modeView = app.renderToBuffer(96, 22).toPlainText();
+      expect(modeView).toContain("Permission Mode [default]");
+      expect(modeView).toContain("Auto-accept file writes & edits");
+      typeKeys(app, "\x1b[B\r"); // Down + Enter -> acceptEdits
+      expect(modeChanges).toEqual(["acceptEdits"]);
+
+      // 6. Pressing 'q' in NORMAL mode quits cleanly even in a live session!
+      typeKeys(app, "q");
+      expect(quitCalled).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("tints inline code spans and fenced code blocks inside @agent replies", () => {

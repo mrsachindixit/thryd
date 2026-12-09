@@ -74,7 +74,9 @@ refreshPromise lock. All 14 auth tests pass.
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to switch past sessions across all 4 CLIs in one window, **`Commands ▾`** (`Alt+C`) to run native CLI commands (`/usage`, `/compact`, `/review`, project skills), **`Tools ▾`** (`Alt+T`) for search/diff/undo/export/quickfix, **`View ▾`** (`Alt+V`) for expand/collapse/themes, or **`Help`** / **`Quit`** (`Alt+H` / `Alt+Q`).
+- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to switch past sessions across all 4 CLIs in one window, **`Search`** (`Ctrl+F`) for deep search, **`★ Highlights`** (`Alt+L`) to add/delete custom highlight rules live inside `thryd`, **`Commands▾`** (`Alt+C`) for native CLI commands (`/usage`, `/compact`, `/review`), **`Mode▾`** (`Alt+M`) to switch permission modes (`Ask` / `Auto-Edit` / `Plan` / `Auto`), **`Tools▾`** (`Alt+T`) for copy/diff/undo/export/quickfix, **`View▾`** (`Alt+V`) for folding responses, toggling drag-select text mode & themes, or **`Help`** / **`Quit`** (`q`).
+- **Visual Scrollbar & Collapsible Replies:** whenever a conversation exceeds the viewport, an interactive **`▲ █ ▼`** scrollbar appears on the right border; clicking `[−]`/`[+]` on any `@agent` header (or pressing `←`/`→`/`Enter`) collapses/expands long replies just like tool stages.
+- **Copy & Paste:** `Ctrl+V` or Right-Click pastes into the prompt bar; Right-Click on any reply/step or `Tools▾ -> Copy` copies cleanly to your clipboard; `View▾ -> Mouse: Switch to Drag-Select Text` (or `Shift+Drag`) lets you drag-select arbitrary screen text.
 - **Live execution:** running turns show an animated spinner (`⠋ Waiting for claude...` -> `⠋ Step 3: Edit src/auth/session.ts...`) and auto-collapse on completion unless `--keep-open` is set or a matched highlight rule has `auto_expand = true`.
 - **Follow mode:** scrolling up pauses auto-scroll (`▼ new activity`); pressing `G` jumps to the latest turn and resumes following.
 
