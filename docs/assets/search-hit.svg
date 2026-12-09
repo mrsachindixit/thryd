@@ -13,20 +13,22 @@
 <rect x="16.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
 <rect x="23.8" y="65" width="78.6" height="19" fill="rgb(31,58,95)"/>
 <rect x="101.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="109.6" y="65" width="63.0" height="19" fill="rgb(37,39,58)"/>
-<rect x="172.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="179.8" y="65" width="109.8" height="19" fill="rgb(37,39,58)"/>
-<rect x="289.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="296.8" y="65" width="86.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="382.6" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="390.4" y="65" width="63.0" height="19" fill="rgb(37,39,58)"/>
-<rect x="452.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="460.6" y="65" width="55.2" height="19" fill="rgb(37,39,58)"/>
-<rect x="515.2" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="523.0" y="65" width="47.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="569.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="577.6" y="65" width="47.4" height="19" fill="rgb(37,39,58)"/>
-<rect x="624.4" y="65" width="117.6" height="19" fill="rgb(37,39,58)"/>
+<rect x="109.6" y="65" width="70.8" height="19" fill="rgb(37,39,58)"/>
+<rect x="179.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="187.6" y="65" width="63.0" height="19" fill="rgb(37,39,58)"/>
+<rect x="250.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="257.8" y="65" width="109.8" height="19" fill="rgb(37,39,58)"/>
+<rect x="367.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="374.8" y="65" width="86.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="460.6" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="468.4" y="65" width="63.0" height="19" fill="rgb(37,39,58)"/>
+<rect x="530.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="538.6" y="65" width="55.2" height="19" fill="rgb(37,39,58)"/>
+<rect x="593.2" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="601.0" y="65" width="47.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="647.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="655.6" y="65" width="47.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="702.4" y="65" width="39.6" height="19" fill="rgb(37,39,58)"/>
 <rect x="741.4" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
 <rect x="23.8" y="198" width="8.4" height="19" fill="rgb(49,50,68)"/>
 <rect x="31.6" y="198" width="63.0" height="19" fill="rgb(49,50,68)"/>
@@ -99,19 +101,21 @@
 <text x="16.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="23.8" y="79" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve"> Sessions </text>
 <text x="101.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="109.6" y="79" fill="rgb(148,226,213)" font-weight="700" xml:space="preserve"> Search </text>
-<text x="172.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="179.8" y="79" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> ★ Highlights </text>
-<text x="289.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="296.8" y="79" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve"> Commands▾ </text>
-<text x="382.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="390.4" y="79" fill="rgb(250,179,135)" font-weight="700" xml:space="preserve"> Tools▾ </text>
-<text x="452.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="460.6" y="79" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve"> View▾ </text>
-<text x="515.2" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="523.0" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Help </text>
-<text x="569.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
-<text x="577.6" y="79" fill="rgb(243,139,168)" font-weight="700" xml:space="preserve"> Quit </text>
+<text x="109.6" y="79" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve"> Journey </text>
+<text x="179.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="187.6" y="79" fill="rgb(148,226,213)" font-weight="700" xml:space="preserve"> Search </text>
+<text x="250.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="257.8" y="79" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> ★ Highlights </text>
+<text x="367.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="374.8" y="79" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve"> Commands▾ </text>
+<text x="460.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="468.4" y="79" fill="rgb(250,179,135)" font-weight="700" xml:space="preserve"> Tools▾ </text>
+<text x="530.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="538.6" y="79" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve"> View▾ </text>
+<text x="593.2" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="601.0" y="79" fill="rgb(205,214,244)" xml:space="preserve"> Help </text>
+<text x="647.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="655.6" y="79" fill="rgb(243,139,168)" font-weight="700" xml:space="preserve"> Quit </text>
 <text x="741.4" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="16.0" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
 <text x="31.6" y="98" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve">@you · 1m ago</text>

@@ -297,7 +297,7 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
   console.log("Generated docs/assets/approval-card.svg");
 }
 
-// 4. Design Journey overlay screenshot — un-spun decision timeline from a real multi-turn session
+// 4. Design Journey dedicated view screenshot — full-canvas un-spun decision timeline
 {
   const raw = readFileSync(join(ROOT, "fixtures", "real-claude-session.jsonl"), "utf8");
   const session = groupEvents(parseClaudeJsonl(raw), { backend: "claude" });
@@ -310,14 +310,37 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
       interrupt: () => undefined,
       close: () => undefined,
     },
+    availableSessions: [
+      {
+        sessionID: "s1",
+        title: "Fix auth race",
+        cwd: "/repo",
+        backend: "claude",
+        updatedAt: FIXED_NOW,
+      },
+      {
+        sessionID: "s2",
+        title: "Add rate limiter",
+        cwd: "/repo",
+        backend: "claude",
+        updatedAt: FIXED_NOW - 60000,
+      },
+      {
+        sessionID: "s3",
+        title: "Migrate SQLite",
+        cwd: "/repo",
+        backend: "claude",
+        updatedAt: FIXED_NOW - 120000,
+      },
+    ],
     gitInfo: { isRepo: true, branch: "main", dirty: true },
     nowMs: FIXED_NOW,
   });
-  app.renderToBuffer(98, 22);
-  sendKeys(app, "\x1bj"); // Alt+J opens Design Journey
-  const buf = app.renderToBuffer(98, 22);
+  app.renderToBuffer(104, 24);
+  sendKeys(app, "\x1bj"); // Alt+J opens dedicated Design Journey view
+  const buf = app.renderToBuffer(104, 24);
   const rendered = renderBufferGroup(buf, {
-    title: "thryd — Design Journey (un-spun decision timeline & PR Markdown export)",
+    title: "thryd — dedicated Design Journey view (un-spun timeline · notes · PR export)",
     badgeText: "JOURNEY",
     badgeColor: "#cba6f7",
   });

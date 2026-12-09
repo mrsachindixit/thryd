@@ -136,6 +136,7 @@ interface UndoConfirmState {
 
 type TopMenuId =
   | "sessions"
+  | "journey"
   | "search"
   | "highlights"
   | "commands"
@@ -1102,6 +1103,7 @@ export class ThrydApp {
     const sessCount = backendSessCount > 0 ? backendSessCount : this.availableSessions.length;
     const entries: Array<{ id: TopMenuId; label: string }> = [
       { id: "sessions", label: sessCount > 0 ? `Sessions (${sessCount})` : "Sessions" },
+      { id: "journey", label: "Journey" },
       { id: "search", label: "Search" },
       { id: "highlights", label: `${this.glyphs.star} Highlights` },
       { id: "commands", label: `Commands${downCaret}` },
@@ -1121,12 +1123,14 @@ export class ThrydApp {
       const isActive =
         (this.activeMenu && this.activeMenu.id === item.id) ||
         (item.id === "sessions" && this.picker?.kind === "sessions") ||
+        (item.id === "journey" && this.journeyOpen) ||
         (item.id === "search" && this.mode === "SEARCH") ||
         (item.id === "highlights" && this.highlightsOpen) ||
         (item.id === "help" && this.helpOpen);
 
       const colorMap: Record<TopMenuId, string> = {
         sessions: this.theme.accent,
+        journey: this.theme.menuCommands,
         search: this.theme.menuSearch,
         highlights: this.theme.warning,
         commands: this.theme.menuCommands,
@@ -1422,12 +1426,23 @@ export class ThrydApp {
   private openTopMenu(id: TopMenuId): void {
     if (id === "sessions") {
       this.activeMenu = null;
+      this.journeyOpen = false;
       this.highlightsOpen = false;
       this.picker = { kind: "sessions", query: "", selected: 0 };
       return;
     }
+    if (id === "journey") {
+      if (this.journeyOpen) {
+        this.journeyOpen = false;
+        this.journeyNoteInput = null;
+      } else {
+        this.openJourney();
+      }
+      return;
+    }
     if (id === "search") {
       this.activeMenu = null;
+      this.journeyOpen = false;
       this.highlightsOpen = false;
       this.mode = "SEARCH";
       this.searchBackward = false;
@@ -1436,12 +1451,14 @@ export class ThrydApp {
     }
     if (id === "highlights") {
       this.activeMenu = null;
+      this.journeyOpen = false;
       this.highlightsOpen = !this.highlightsOpen;
       this.highlightForm = null;
       return;
     }
     if (id === "help") {
       this.activeMenu = null;
+      this.journeyOpen = false;
       this.highlightsOpen = false;
       this.helpOpen = !this.helpOpen;
       return;
@@ -1934,40 +1951,65 @@ export class ThrydApp {
     const journey = buildDesignJourney(session, annotations, this.config.journey.pivot_keywords);
     this.lastJourney = journey;
 
-    const boxW = Math.min(width - 4, 86);
-    const boxH = Math.min(bodyH - 2, Math.max(8, bodyH - 2));
-    const x0 = Math.max(2, Math.floor((width - boxW) / 2));
-    const y0 = startY + 1;
+    const x0 = 1;
+    const innerW = Math.max(20, width - 2);
+    const y0 = startY;
 
-    for (let dy = 0; dy < boxH; dy++) {
-      buf.writeText(x0, y0 + dy, " ".repeat(boxW), { bg: this.theme.menuBg });
+    // Clear full dedicated view canvas cleanly
+    for (let dy = 0; dy < bodyH; dy++) {
+      const y = y0 + dy;
+      buf.fillRow(y, " ", { fg: this.theme.fg });
+      buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border });
+      buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
     }
 
-    const header = ` Design Journey — ${journey.milestones.length} key moments from ${journey.totalTurns} turns · ${journey.filesModified.length} file(s) `;
+    // 1. Dedicated View Header Banner
+    buf.writeText(x0, y0, " ".repeat(innerW), { bg: this.theme.statusBg });
+    const failTag =
+      journey.testsFailed > 0 ? ` / ${this.glyphs.cross} ${journey.testsFailed} resolved` : "";
+    const verifyTag =
+      journey.testsPassed > 0 || journey.testsFailed > 0
+        ? `  ·  ${this.glyphs.check} ${journey.testsPassed} passed${failTag}`
+        : "";
+    const banner = ` DESIGN JOURNEY  ·  ${journey.milestones.length} key moments from ${journey.totalTurns} turns  ·  ${journey.filesModified.length} file(s)${verifyTag}`;
     buf.writeText(
       x0 + 1,
       y0,
-      header,
-      { fg: this.theme.accent, bg: this.theme.menuBg, bold: true },
-      boxW - 2,
+      banner,
+      { fg: this.theme.menuCommands, bg: this.theme.statusBg, bold: true },
+      innerW - 2,
     );
 
-    const actionsBar = this.journeyNoteInput
-      ? `Note for Turn #${(journey.milestones[this.journeySelected]?.turnIndex ?? 0) + 1}: ${this.journeyNoteInput.text}█  (Enter: save · Esc: cancel)`
-      : this.readOnly
-        ? "[Enter/Click] Jump  [a] Annotate  [e] Export PR .md  [Esc] Close"
-        : `[Enter/Click] Jump  [a] Annotate  [e] Export PR .md  [s] Polish w/ ${session.backend}  [Esc] Close`;
-    buf.writeText(
-      x0 + 2,
-      y0 + 1,
-      actionsBar,
-      {
-        fg: this.journeyNoteInput ? this.theme.inputAccent : this.theme.muted,
-        bg: this.theme.menuBg,
-        bold: Boolean(this.journeyNoteInput),
-      },
-      boxW - 4,
-    );
+    // 2. Action bar / inline note input row
+    const actionsY = y0 + 1;
+    if (actionsY < y0 + bodyH) {
+      const isEditing = Boolean(this.journeyNoteInput);
+      buf.writeText(x0, actionsY, " ".repeat(innerW), {
+        bg: isEditing ? this.theme.inputBg : this.theme.statusBg,
+      });
+      const actionsBar = this.journeyNoteInput
+        ? ` Note for Turn #${(journey.milestones[this.journeySelected]?.turnIndex ?? 0) + 1}: ${this.journeyNoteInput.text}█  (Enter: save · Esc: cancel)`
+        : this.readOnly
+          ? " [Enter / Click] Jump to turn   [a] Annotate note   [e] Export PR .md   [Esc] Back to Chat"
+          : ` [Enter / Click] Jump   [a] Annotate   [e] Export PR .md   [s] Polish w/ ${session.backend}   [Esc] Back to Chat`;
+      buf.writeText(
+        x0 + 1,
+        actionsY,
+        actionsBar,
+        {
+          fg: isEditing ? this.theme.inputAccent : this.theme.muted,
+          bg: isEditing ? this.theme.inputBg : this.theme.statusBg,
+          bold: isEditing,
+        },
+        innerW - 2,
+      );
+    }
+
+    // Divider below view header
+    const divY = y0 + 2;
+    if (divY < y0 + bodyH) {
+      buf.writeText(x0, divY, this.glyphs.horiz.repeat(innerW), { fg: this.theme.border });
+    }
 
     const badgeColor: Record<JourneyKind, string> = {
       goal: this.theme.accent,
@@ -1979,68 +2021,124 @@ export class ThrydApp {
     };
 
     const milestones = journey.milestones;
-    const itemAreaH = Math.max(2, boxH - 3);
-    const maxVisible = Math.max(1, Math.floor(itemAreaH / 2));
+    const footerLines = journey.filesModified.length > 0 && bodyH >= 10 ? 2 : 0;
+    const listTopY = y0 + 3;
+    const listAreaH = Math.max(3, bodyH - 3 - footerLines);
+    const cardHeight = 3;
+    const maxVisible = Math.max(1, Math.floor(listAreaH / cardHeight));
     this.journeySelected = Math.max(0, Math.min(this.journeySelected, milestones.length - 1));
     const scrollStart = Math.max(0, this.journeySelected - maxVisible + 1);
-    this.lastJourneyBox = { x0, y0, boxW, boxH, scrollStart };
+    this.lastJourneyBox = { x0, y0: listTopY, boxW: innerW, boxH: listAreaH, scrollStart };
 
     if (milestones.length === 0) {
       buf.writeText(
-        x0 + 2,
-        y0 + 3,
-        "No turns yet — send a few prompts and open Design Journey to see key decisions.",
-        { fg: this.theme.muted, bg: this.theme.menuBg },
-        boxW - 4,
+        x0 + 3,
+        listTopY + 1,
+        "No turns recorded yet — once you chat with your coding CLI, Design Journey automatically maps the key goals, pivots, blockers, and outcomes here.",
+        { fg: this.theme.muted },
+        innerW - 6,
       );
       return;
     }
 
+    const isAscii = this.glyphs.vert === "|";
+    const nodeDot = isAscii ? "o" : "●";
+    const nodeActive = isAscii ? "*" : "◆";
+    const spineChar = this.glyphs.vert;
+
     for (let i = 0; i < maxVisible && scrollStart + i < milestones.length; i++) {
       const idx = scrollStart + i;
       const m = milestones[idx]!;
+      const isLastOverall = idx === milestones.length - 1;
       const isSel = idx === this.journeySelected;
-      const rowBg = isSel ? this.theme.menuActiveBg : this.theme.menuBg;
-      const r1 = y0 + 2 + i * 2;
+      const rowBg = isSel ? this.theme.selectedBg : undefined;
+      const r1 = listTopY + i * cardHeight;
       const r2 = r1 + 1;
-      if (r1 >= y0 + boxH) break;
+      const r3 = r1 + 2;
+      if (r1 >= listTopY + listAreaH) break;
 
       if (isSel) {
-        buf.writeText(x0, r1, " ".repeat(boxW), { bg: rowBg });
-        if (r2 < y0 + boxH) buf.writeText(x0, r2, " ".repeat(boxW), { bg: rowBg });
+        buf.writeText(x0, r1, " ".repeat(innerW), { bg: rowBg });
+        if (r2 < listTopY + listAreaH) buf.writeText(x0, r2, " ".repeat(innerW), { bg: rowBg });
+        if (r3 < listTopY + listAreaH) buf.writeText(x0, r3, " ".repeat(innerW), { bg: rowBg });
       }
-      const badgeStr = `[${m.badge}]`;
-      const prefix = `${isSel ? "▸ " : "  "}#${m.turnIndex + 1} `;
-      buf.writeText(x0 + 1, r1, prefix, {
-        fg: isSel ? this.theme.selectionFg : this.theme.muted,
-        bg: rowBg,
-        bold: isSel,
-      });
-      buf.writeText(x0 + 1 + prefix.length, r1, badgeStr, {
+
+      buf.writeText(x0 + 2, r1, isSel ? nodeActive : nodeDot, {
         fg: badgeColor[m.kind],
         bg: rowBg,
         bold: true,
       });
-      const titleX = x0 + 1 + prefix.length + badgeStr.length + 1;
+      const turnTag = ` Turn #${m.turnIndex + 1} `;
+      buf.writeText(x0 + 3, r1, turnTag, {
+        fg: isSel ? this.theme.selectionFg : this.theme.muted,
+        bg: rowBg,
+        bold: isSel,
+      });
+      const badgeStr = ` ${m.badge} `;
+      const badgeX = x0 + 3 + turnTag.length;
+      buf.writeText(badgeX, r1, badgeStr, {
+        fg: badgeColor[m.kind],
+        bg: this.theme.badgeBg,
+        bold: true,
+      });
+      const titleX = badgeX + badgeStr.length + 1;
       buf.writeText(
         titleX,
         r1,
         m.title,
-        { fg: isSel ? this.theme.selectionFg : this.theme.fg, bg: rowBg, bold: isSel },
-        Math.max(8, x0 + boxW - 2 - titleX),
+        { fg: isSel ? this.theme.selectionFg : this.theme.fg, bg: rowBg, bold: true },
+        Math.max(8, x0 + innerW - 2 - titleX),
       );
-      if (r2 < y0 + boxH) {
-        const filesTag =
-          m.filesTouched.length > 0 ? `  [${m.filesTouched.slice(0, 2).join(", ")}]` : "";
-        const sub = m.annotation ? `★ Note: ${m.annotation}${filesTag}` : `${m.summary}${filesTag}`;
+
+      if (r2 < listTopY + listAreaH) {
+        if (!isLastOverall) {
+          buf.writeText(x0 + 2, r2, spineChar, { fg: this.theme.border, bg: rowBg });
+        }
+        const subText = m.annotation ? `${this.glyphs.star} Note: ${m.annotation}` : m.summary;
         buf.writeText(
           x0 + 5,
           r2,
-          sub,
+          subText,
           { fg: m.annotation ? this.theme.menuSearch : this.theme.muted, bg: rowBg },
-          boxW - 7,
+          innerW - 7,
         );
       }
+
+      if (r3 < listTopY + listAreaH) {
+        if (!isLastOverall) {
+          buf.writeText(x0 + 2, r3, spineChar, { fg: this.theme.border, bg: rowBg });
+        }
+        const parts: string[] = [];
+        if (m.filesTouched.length > 0) {
+          parts.push(`Files: ${m.filesTouched.slice(0, 3).join(", ")}`);
+        }
+        if (m.reasons.length > 0) {
+          parts.push(`Signals: ${m.reasons.join(" · ")}`);
+        }
+        if (parts.length > 0) {
+          buf.writeText(
+            x0 + 5,
+            r3,
+            parts.join("   │   "),
+            { fg: this.theme.border, bg: rowBg },
+            innerW - 7,
+          );
+        }
+      }
+    }
+
+    if (footerLines === 2) {
+      const fDivY = y0 + bodyH - 2;
+      const fTextY = y0 + bodyH - 1;
+      buf.writeText(x0, fDivY, this.glyphs.horiz.repeat(innerW), { fg: this.theme.border });
+      buf.writeText(x0, fTextY, " ".repeat(innerW), { bg: this.theme.statusBg });
+      buf.writeText(
+        x0 + 2,
+        fTextY,
+        `Net files modified (${journey.filesModified.length}): ${journey.filesModified.join(", ")}`,
+        { fg: this.theme.accent, bg: this.theme.statusBg },
+        innerW - 4,
+      );
     }
   }
 
@@ -2686,6 +2784,10 @@ export class ThrydApp {
   private handleMouse(ev: KeyEvent): void {
     const m = ev.mouse!;
     if (m.button === "wheelUp") {
+      if (this.journeyOpen) {
+        this.journeySelected = Math.max(0, this.journeySelected - 1);
+        return;
+      }
       if (this.picker) {
         this.picker.selected = Math.max(0, this.picker.selected - 1);
         return;
@@ -2700,6 +2802,11 @@ export class ThrydApp {
       return;
     }
     if (m.button === "wheelDown") {
+      if (this.journeyOpen) {
+        const len = this.lastJourney?.milestones.length ?? 0;
+        this.journeySelected = Math.min(Math.max(0, len - 1), this.journeySelected + 1);
+        return;
+      }
       if (this.picker) {
         const len = this.getPickerItems().length;
         this.picker.selected = Math.min(Math.max(0, len - 1), this.picker.selected + 1);
@@ -2848,21 +2955,17 @@ export class ThrydApp {
         }
         return;
       }
-      // Click inside or outside Design Journey overlay
+      // Click inside dedicated Design Journey view jumps straight to that milestone turn
       if (this.journeyOpen && !this.journeyNoteInput) {
         const jb = this.lastJourneyBox;
-        const inBox =
-          m.x >= jb.x0 && m.x < jb.x0 + jb.boxW && m.y >= jb.y0 && m.y < jb.y0 + jb.boxH;
-        if (!inBox) {
-          this.journeyOpen = false;
-          return;
-        }
-        const offset = Math.floor((m.y - (jb.y0 + 2)) / 2);
-        const milestones = this.lastJourney?.milestones ?? [];
-        if (offset >= 0 && jb.scrollStart + offset < milestones.length) {
-          const chosen = milestones[jb.scrollStart + offset]!;
-          this.journeyOpen = false;
-          this.jumpToTurn(chosen.turnIndex);
+        if (m.y >= jb.y0 && m.y < jb.y0 + jb.boxH) {
+          const offset = Math.floor((m.y - jb.y0) / 3);
+          const milestones = this.lastJourney?.milestones ?? [];
+          if (offset >= 0 && jb.scrollStart + offset < milestones.length) {
+            const chosen = milestones[jb.scrollStart + offset]!;
+            this.journeyOpen = false;
+            this.jumpToTurn(chosen.turnIndex);
+          }
         }
         return;
       }

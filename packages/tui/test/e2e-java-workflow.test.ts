@@ -495,10 +495,11 @@ bell = true
       cwd: "/workspace",
     });
 
-    // 1. Top menu bar renders at row y = 1 with active CLI session count & all everyday menus
-    const baseText = app.renderToBuffer(106, 24).toPlainText();
+    // 1. Top menu bar renders at row y = 1 with active CLI session count & all everyday menus (including Journey!)
+    const baseText = app.renderToBuffer(114, 24).toPlainText();
     const row1 = baseText.split("\n")[1] ?? "";
     expect(row1).toContain("Sessions (1)");
+    expect(row1).toContain("Journey");
     expect(row1).toContain("Search");
     expect(row1).toContain("★ Highlights");
     expect(row1).toContain("Commands▾");
@@ -570,9 +571,10 @@ bell = true
     typeKeys(app, "\x1b");
 
     // 7. Clicking "Help" on row y = 1 (1-based row 2) toggles Help overlay
+    app.renderToBuffer(114, 24);
     const helpCol = row1.indexOf("Help") + 2;
     typeKeys(app, `\x1b[<0;${helpCol};2M`);
-    expect(app.renderToBuffer(106, 24).toPlainText()).toContain("Everyday & Visual Controls");
+    expect(app.renderToBuffer(114, 24).toPlainText()).toContain("Everyday & Visual Controls");
     typeKeys(app, "\x1b");
 
     // 8. Clicking "Quit" on row y = 1 (1-based row 2) quits cleanly
@@ -875,17 +877,19 @@ bell = true
       isFinal: true,
     });
 
-    // Exit INSERT mode, then open Design Journey via Alt+J
+    // Exit INSERT mode, then click "Journey" directly on the top menu bar to open the dedicated view!
     typeKeys(app, "\x1b");
-    typeKeys(app, "\x1bj");
-    const jView = app.renderToBuffer(100, 24).toPlainText();
-    expect(jView).toContain("Design Journey");
-    expect(jView).toContain("[GOAL]");
+    const preView = app.renderToBuffer(110, 24).toPlainText();
+    const jCol = preView.split("\n")[1]!.indexOf("Journey") + 2;
+    typeKeys(app, `\x1b[<0;${jCol};2M`);
+    const jView = app.renderToBuffer(110, 24).toPlainText();
+    expect(jView).toContain("DESIGN JOURNEY");
+    expect(jView).toContain("GOAL");
     expect(jView).toContain("Create HelloWorld.java");
 
     // Add a 1-line human annotation with 'a' -> type note -> Enter
     typeKeys(app, "aKeep zero external logging deps\r");
-    expect(app.renderToBuffer(100, 24).toPlainText()).toContain(
+    expect(app.renderToBuffer(110, 24).toPlainText()).toContain(
       "Note: Keep zero external logging deps",
     );
 

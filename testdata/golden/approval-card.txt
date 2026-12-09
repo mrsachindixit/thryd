@@ -1,5 +1,5 @@
 ┌─ thryd ────────────────────────────────────────────── backend: claude · main ┐
-│ Sessions │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │
+│ Sessions │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾      │
 │ @you · just now · running                                             [1]    │
 │ Run database migration                                                       │
 │ │                                                                            │
