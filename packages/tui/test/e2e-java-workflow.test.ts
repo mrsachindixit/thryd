@@ -893,6 +893,26 @@ bell = true
       "Note: Keep zero external logging deps",
     );
 
+    // Move down to Turn #2 milestone and press Enter -> jumps to Turn #2 with breadcrumb!
+    typeKeys(app, "\x1b[B\r");
+    const afterJump = app.renderToBuffer(110, 24).toPlainText();
+    expect(afterJump).toContain("From Journey -> Turn #2");
+
+    // Re-open Journey (Alt+J) -> 2-way sync automatically highlights Turn #2 (◆ Turn #2)!
+    typeKeys(app, "\x1bj");
+    const syncedJourney = app.renderToBuffer(110, 24).toPlainText();
+    expect(syncedJourney).toContain("◆ Turn #2");
+
+    // Arrow-key navigation across the entire top menu bar: Journey -> (Right) Highlights -> (Right) Commands -> (Left x2) Journey!
+    typeKeys(app, "\x1b[C");
+    expect(app.renderToBuffer(110, 24).toPlainText()).toContain("★ Watchlist Highlights");
+    typeKeys(app, "\x1b[C");
+    expect(app.renderToBuffer(110, 24).toPlainText()).toContain("claude Commands");
+    typeKeys(app, "\x1b[D");
+    expect(app.renderToBuffer(110, 24).toPlainText()).toContain("★ Watchlist Highlights");
+    typeKeys(app, "\x1b[D");
+    expect(app.renderToBuffer(110, 24).toPlainText()).toContain("DESIGN JOURNEY");
+
     // Press 's' to send the distilled Design Journey to the active CLI for optional PR polish
     typeKeys(app, "s");
     expect(sentPrompts).toHaveLength(1);

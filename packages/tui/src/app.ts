@@ -1932,6 +1932,40 @@ export class ThrydApp {
     this.statusToast = `Reloaded highlights from ${target}`;
   }
 
+  private getNavigableTopMenus(): TopMenuId[] {
+    return this.readOnly
+      ? ["sessions", "journey", "highlights", "commands", "tools", "view", "help"]
+      : ["sessions", "journey", "highlights", "commands", "mode", "tools", "view", "help"];
+  }
+
+  private cycleTopMenu(current: TopMenuId, dir: 1 | -1): void {
+    const order = this.getNavigableTopMenus();
+    const idx = order.indexOf(current);
+    const nextId = order[(idx + dir + order.length) % order.length]!;
+    this.activeMenu = null;
+    this.picker = null;
+    this.journeyOpen = false;
+    this.journeyNoteInput = null;
+    this.highlightsOpen = false;
+    this.highlightForm = null;
+    this.helpOpen = false;
+    this.openTopMenu(nextId);
+  }
+
+  private jumpFromJourney(turnIndex: number): void {
+    const turn = this.getSession().turns[turnIndex];
+    this.journeyOpen = false;
+    this.journeyNoteInput = null;
+    if (turn) {
+      this.collapsedTurns.delete(turn.id);
+      this.collapsedReplies.delete(turn.id);
+      this.manuallyExpandedTurnIDs.add(turn.id);
+      this.manuallyCollapsedTurnIDs.delete(turn.id);
+    }
+    this.jumpToTurn(turnIndex);
+    this.statusToast = `From Journey -> Turn #${turnIndex + 1} (click Journey or Alt+J to return)`;
+  }
+
   private openJourney(): void {
     this.activeMenu = null;
     this.highlightsOpen = false;
@@ -1939,8 +1973,27 @@ export class ThrydApp {
     this.helpOpen = false;
     const session = this.getSession();
     const annotations = this.state.annotationsBySession[session.sessionID] ?? {};
-    this.lastJourney = buildDesignJourney(session, annotations, this.config.journey.pivot_keywords);
-    this.journeySelected = 0;
+    const journey = buildDesignJourney(session, annotations, this.config.journey.pivot_keywords);
+    this.lastJourney = journey;
+    // Context-aware 2-way sync: highlight the milestone matching or closest to the currently focused turn!
+    const focusedTurnIdx = this.cachedLayout.focusTargets[this.focusedIdx]?.turnIndex;
+    if (focusedTurnIdx !== undefined && journey.milestones.length > 0) {
+      let bestIdx = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < journey.milestones.length; i++) {
+        const dist = Math.abs(journey.milestones[i]!.turnIndex - focusedTurnIdx);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      this.journeySelected = bestIdx;
+    } else {
+      this.journeySelected = Math.max(
+        0,
+        Math.min(this.journeySelected, Math.max(0, journey.milestones.length - 1)),
+      );
+    }
     this.journeyNoteInput = null;
     this.journeyOpen = true;
   }
@@ -2180,6 +2233,14 @@ export class ThrydApp {
       this.journeyOpen = false;
       return;
     }
+    if (ev.key === "left") {
+      this.cycleTopMenu("journey", -1);
+      return;
+    }
+    if (ev.key === "right") {
+      this.cycleTopMenu("journey", 1);
+      return;
+    }
     if (ev.key === "down" || ev.key === "j") {
       this.journeySelected = Math.min(Math.max(0, milestones.length - 1), this.journeySelected + 1);
       return;
@@ -2190,8 +2251,7 @@ export class ThrydApp {
     }
     const sel = milestones[this.journeySelected];
     if (ev.key === "enter" && sel) {
-      this.journeyOpen = false;
-      this.jumpToTurn(sel.turnIndex);
+      this.jumpFromJourney(sel.turnIndex);
       return;
     }
     if (ev.key === "a" && sel) {
@@ -2407,6 +2467,14 @@ export class ThrydApp {
 
     if (ev.key === "escape" || ev.key === "q") {
       this.highlightsOpen = false;
+      return;
+    }
+    if (ev.key === "left") {
+      this.cycleTopMenu("highlights", -1);
+      return;
+    }
+    if (ev.key === "right") {
+      this.cycleTopMenu("highlights", 1);
       return;
     }
     if (ev.key === "down" || ev.key === "j") {
@@ -2625,12 +2693,9 @@ export class ThrydApp {
       }
     }
 
-    // Active top-bar dropdown navigation
+    // Active top-bar dropdown navigation (←/→ steps smoothly across the entire top menu bar!)
     if (this.activeMenu) {
       const menu = this.activeMenu;
-      const order: DropdownMenuId[] = this.readOnly
-        ? ["commands", "tools", "view"]
-        : ["commands", "mode", "tools", "view"];
       if (ev.key === "escape") {
         this.activeMenu = null;
         return;
@@ -2644,13 +2709,11 @@ export class ThrydApp {
         return;
       }
       if (ev.key === "right" || ev.key === "l") {
-        const nextId = order[(order.indexOf(menu.id) + 1) % order.length]!;
-        this.openTopMenu(nextId);
+        this.cycleTopMenu(menu.id, 1);
         return;
       }
       if (ev.key === "left" || ev.key === "h") {
-        const prevId = order[(order.indexOf(menu.id) - 1 + order.length) % order.length]!;
-        this.openTopMenu(prevId);
+        this.cycleTopMenu(menu.id, -1);
         return;
       }
       if (ev.key === "enter") {
@@ -2740,6 +2803,14 @@ export class ThrydApp {
       return;
     }
     if (this.helpOpen) {
+      if (ev.key === "left") {
+        this.cycleTopMenu("help", -1);
+        return;
+      }
+      if (ev.key === "right") {
+        this.cycleTopMenu("help", 1);
+        return;
+      }
       if (ev.key === "escape" || ev.key === "q" || ev.key === "f1") this.helpOpen = false;
       return;
     }
@@ -2963,8 +3034,7 @@ export class ThrydApp {
           const milestones = this.lastJourney?.milestones ?? [];
           if (offset >= 0 && jb.scrollStart + offset < milestones.length) {
             const chosen = milestones[jb.scrollStart + offset]!;
-            this.journeyOpen = false;
-            this.jumpToTurn(chosen.turnIndex);
+            this.jumpFromJourney(chosen.turnIndex);
           }
         }
         return;
@@ -3097,6 +3167,16 @@ export class ThrydApp {
     if (ev.key === "escape") {
       this.picker = null;
       return;
+    }
+    if (picker.kind === "sessions" && picker.query.length === 0) {
+      if (ev.key === "left") {
+        this.cycleTopMenu("sessions", -1);
+        return;
+      }
+      if (ev.key === "right") {
+        this.cycleTopMenu("sessions", 1);
+        return;
+      }
     }
     if (ev.key === "tab") {
       picker.kind = picker.kind === "turns" ? "sessions" : "turns";

@@ -45,6 +45,7 @@ export function exportMarkdown(session: ThreadSession, opts: ExportOptions = {})
 
   for (let i = 0; i < turns.length; i++) {
     const turn = turns[i]!;
+    sections.push(`<a id="turn-${turn.index + 1}"></a>`);
     sections.push(`## Turn ${i + 1} (${turn.status})`);
     sections.push("");
     sections.push(`**@you:** ${maybeRedact(turn.prompt, opts)}`);

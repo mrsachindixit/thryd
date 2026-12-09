@@ -291,7 +291,9 @@ export function exportJourneyMarkdown(
   lines.push("", "## Timeline of Key Decisions", "");
 
   for (const m of journey.milestones) {
-    lines.push(`### ${m.badge} · Turn #${m.turnIndex + 1} — ${clean(m.title)}`);
+    lines.push(
+      `### ${m.badge} · [Turn #${m.turnIndex + 1}](#turn-${m.turnIndex + 1}) — ${clean(m.title)}`,
+    );
     if (m.annotation) {
       lines.push(`> **Developer Note:** ${clean(m.annotation)}`);
     }
