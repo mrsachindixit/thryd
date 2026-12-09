@@ -402,13 +402,18 @@ bell = true
 
   it("supports Top Menu Bar (Sessions, Commands, Tools, View, Help, Quit) via Alt shortcuts and mouse clicks", async () => {
     const sentPrompts: string[] = [];
+    const nativeHandoffs: Array<{ backend: string; cmd?: string }> = [];
     let quitCalled = false;
     let switchedToId = "";
+    let newSessionCalled = false;
+    let switchedBackend = "";
 
     const app = new ThrydApp({
       config: structuredClone(DEFAULT_CONFIG),
       noColor: true,
       readOnly: false,
+      availableBackends: ["claude", "agy", "opencode"],
+      workspaceFiles: ["src/HelloWorld.java", "src/auth/session.ts", "README.md"],
       availableSessions: [
         {
           sessionID: "sess-claude-1",
@@ -427,6 +432,18 @@ bell = true
           updatedAt: Date.parse("2026-12-09T08:30:00Z"),
         },
       ],
+      onNewSession: async () => {
+        newSessionCalled = true;
+        return {
+          sessionID: "sess-new-1",
+          backend: "claude",
+          model: "claude-sonnet",
+          cwd: "/workspace",
+          turns: [],
+          totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
+          totalCostUSD: 0,
+        };
+      },
       onSwitchSession: async (sess) => {
         switchedToId = sess.sessionID;
         return {
@@ -439,6 +456,26 @@ bell = true
           totalCostUSD: 0,
         };
       },
+      onSwitchBackend: async (next) => {
+        switchedBackend = next;
+        return {
+          session: {
+            sessionID: `new-${next}`,
+            backend: next,
+            model: next,
+            cwd: "/workspace",
+            turns: [],
+            totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
+            totalCostUSD: 0,
+          },
+          backend: {
+            sendPrompt: (text) => sentPrompts.push(text),
+            interrupt: () => undefined,
+            close: () => undefined,
+          },
+        };
+      },
+      onOpenNativeCli: (backend, cmd) => nativeHandoffs.push({ backend, cmd }),
       onQuit: () => {
         quitCalled = true;
       },
@@ -471,61 +508,74 @@ bell = true
     expect(row1).toContain("Help");
     expect(row1).toContain("Quit");
 
-    // 2. Alt+S opens Sessions Picker scoped to active backend (claude); clicking header toggles All CLIs
-    //    and clicking a session row directly with the mouse switches to that session!
+    // 2. Alt+S opens same-backend Sessions Picker (+ New claude session + Refactor auth middleware, no agy clutter!)
     typeKeys(app, "\x1bs");
     const claudeOnlyView = app.renderToBuffer(106, 24).toPlainText();
-    expect(claudeOnlyView).toContain("Sessions: claude (1)");
+    expect(claudeOnlyView).toContain("claude Sessions (1)");
+    expect(claudeOnlyView).toContain("+ New claude session");
     expect(claudeOnlyView).toContain("Refactor auth middleware");
     expect(claudeOnlyView).not.toContain("Fix Spring Boot startup");
-    const headerRowIdx = claudeOnlyView
-      .split("\n")
-      .findIndex((l) => l.includes("Sessions: claude"));
-    const headerCol = claudeOnlyView.split("\n")[headerRowIdx]!.indexOf("Sessions:") + 2;
-    typeKeys(app, `\x1b[<0;${headerCol};${headerRowIdx + 1}M`); // Click header -> toggles All CLIs!
-    const allCliView = app.renderToBuffer(106, 24).toPlainText();
-    expect(allCliView).toContain("Sessions: All CLIs (2)");
-    expect(allCliView).toContain("Fix Spring Boot startup");
-    const agyRowIdx = allCliView
-      .split("\n")
-      .findIndex((l) => l.includes("Fix Spring Boot startup"));
-    const agyCol = allCliView.split("\n")[agyRowIdx]!.indexOf("Fix Spring") + 2;
-    typeKeys(app, `\x1b[<0;${agyCol};${agyRowIdx + 1}M`); // Click agy session directly with mouse!
+    const newRowIdx = claudeOnlyView.split("\n").findIndex((l) => l.includes("+ New claude"));
+    const newCol = claudeOnlyView.split("\n")[newRowIdx]!.indexOf("+ New") + 2;
+    typeKeys(app, `\x1b[<0;${newCol};${newRowIdx + 1}M`);
     await Promise.resolve();
-    expect(switchedToId).toBe("sess-agy-2");
+    expect(newSessionCalled).toBe(true);
 
-    // 3. Alt+C opens Commands dropdown refreshed for the switched agy session, showing /usage
+    // Re-open Sessions and click the existing claude session with mouse to resume it live
+    typeKeys(app, "\x1bs");
+    const sessView2 = app.renderToBuffer(106, 24).toPlainText();
+    const claudeRowIdx = sessView2.split("\n").findIndex((l) => l.includes("Refactor auth"));
+    const claudeCol = sessView2.split("\n")[claudeRowIdx]!.indexOf("Refactor") + 2;
+    typeKeys(app, `\x1b[<0;${claudeCol};${claudeRowIdx + 1}M`);
+    await Promise.resolve();
+    expect(switchedToId).toBe("sess-claude-1");
+
+    // 3. Alt+C opens Commands dropdown showing /usage and clicking dispatches to backend
     typeKeys(app, "\x1bc");
     const cmdView = app.renderToBuffer(106, 24).toPlainText();
-    expect(cmdView).toContain("agy Commands");
+    expect(cmdView).toContain("claude Commands");
     expect(cmdView).toContain("/usage");
-    // Move down to /usage (2nd item after /compact or locate it cleanly)
     const lines = cmdView.split("\n");
     const usageLineIdx = lines.findIndex((l) => l.includes("/usage"));
     expect(usageLineIdx).toBeGreaterThan(2);
-    // Click directly on the /usage row inside the dropdown (1-based SGR mouse coords)
     const usageCol = lines[usageLineIdx]!.indexOf("/usage") + 1;
     const usageRow = usageLineIdx + 1;
     typeKeys(app, `\x1b[<0;${usageCol};${usageRow}M`);
     expect(sentPrompts).toContain("/usage");
 
-    // 4. Alt+T opens Tools dropdown, Right arrow cycles to View dropdown, Esc closes it
+    // 4. Alt+T opens Tools dropdown, Right arrow cycles to View dropdown (showing Switch CLI -> agy!)
     typeKeys(app, "\x1bt");
     expect(app.renderToBuffer(106, 24).toPlainText()).toContain("Copy focused reply / output");
     typeKeys(app, "\x1b[C"); // Right arrow -> View dropdown
     const viewMenu = app.renderToBuffer(106, 24).toPlainText();
     expect(viewMenu).toContain("View & Themes");
-    expect(viewMenu).toContain("Collapse all agent responses");
-    typeKeys(app, "\x1b"); // Esc closes dropdown
-    expect(app.renderToBuffer(106, 24).toPlainText()).not.toContain("View & Themes");
+    expect(viewMenu).toContain("Switch CLI -> agy");
+    typeKeys(app, "\r"); // Switch CLI -> agy
+    await Promise.resolve();
+    expect(switchedBackend).toBe("agy");
+    expect(app.getSession().backend).toBe("agy");
 
-    // 5. Clicking "Help" on row y = 1 (1-based row 2) toggles Help overlay
+    // 5. Typing /plugin triggers seamless native CLI hand-off (without spending tokens)
+    typeKeys(app, "/plugin\r");
+    expect(nativeHandoffs).toEqual([{ backend: "agy", cmd: "/plugin" }]);
+
+    // 6. Typing @Hello in INSERT mode pops up @ Files workspace autocomplete and Tab inserts it cleanly!
+    typeKeys(app, "iExplain @Hello");
+    const atView = app.renderToBuffer(106, 24).toPlainText();
+    expect(atView).toContain("@ Files");
+    expect(atView).toContain("@src/HelloWorld.java");
+    typeKeys(app, "\t"); // Tab inserts "@src/HelloWorld.java " without submitting!
+    expect(app.getMode()).toBe("INSERT");
+    expect(app.renderToBuffer(106, 24).toPlainText()).toContain("Explain @src/HelloWorld.java");
+    typeKeys(app, "\x1b");
+
+    // 7. Clicking "Help" on row y = 1 (1-based row 2) toggles Help overlay
     const helpCol = row1.indexOf("Help") + 2;
     typeKeys(app, `\x1b[<0;${helpCol};2M`);
     expect(app.renderToBuffer(106, 24).toPlainText()).toContain("Everyday & Visual Controls");
     typeKeys(app, "\x1b");
 
-    // 6. Clicking "Quit" on row y = 1 (1-based row 2) quits cleanly
+    // 8. Clicking "Quit" on row y = 1 (1-based row 2) quits cleanly
     const quitCol = row1.indexOf("Quit") + 2;
     typeKeys(app, `\x1b[<0;${quitCol};2M`);
     expect(quitCalled).toBe(true);

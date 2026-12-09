@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type AgentEvent,
+  type BackendName,
   DEFAULT_CONFIG,
   type GitBranchInfo,
   type HighlightRule,
@@ -36,6 +37,7 @@ import {
   searchTurns,
   shouldAutoExpandTurn,
 } from "@thryd/core";
+import { extractActiveAtToken, filterWorkspaceFiles, scanWorkspaceFiles } from "./files.js";
 import { type StyledLine, colorizeDiffLines, formatStepDetailLines } from "./highlight.js";
 import { type KeyEvent, parseKeyEvents } from "./keys.js";
 import {
@@ -90,8 +92,17 @@ export interface ThrydAppOptions {
   noColor?: boolean;
   readOnly?: boolean;
   backend?: LiveBackendHandle;
+  availableBackends?: BackendName[];
   availableSessions?: SessionSummaryItem[];
+  workspaceFiles?: string[];
+  onNewSession?: () => Promise<ThreadSession | null>;
   onSwitchSession?: (item: SessionSummaryItem) => Promise<ThreadSession | null>;
+  onSwitchBackend?: (backend: BackendName) => Promise<{
+    session: ThreadSession;
+    backend: LiveBackendHandle;
+    sessions?: SessionSummaryItem[];
+  } | null>;
+  onOpenNativeCli?: (backend: BackendName, reasonCmd?: string) => void;
   onQuit?: () => void;
   gitInfo?: GitBranchInfo;
   nowMs?: number;
@@ -254,8 +265,17 @@ export class ThrydApp {
   private noColor: boolean;
   private readOnly: boolean;
   private backend?: LiveBackendHandle;
+  private availableBackends: BackendName[];
   private availableSessions: SessionSummaryItem[];
+  private workspaceFiles: string[];
+  private onNewSession?: () => Promise<ThreadSession | null>;
   private onSwitchSession?: (item: SessionSummaryItem) => Promise<ThreadSession | null>;
+  private onSwitchBackend?: (backend: BackendName) => Promise<{
+    session: ThreadSession;
+    backend: LiveBackendHandle;
+    sessions?: SessionSummaryItem[];
+  } | null>;
+  private onOpenNativeCli?: (backend: BackendName, reasonCmd?: string) => void;
   private onQuit?: () => void;
   private fixedNowMs?: number;
 
@@ -299,6 +319,7 @@ export class ThrydApp {
   private liveSlashCommands: string[] = [];
   private slashCatalog: SlashCommandItem[] = [];
   private slashMenuSelected = 0;
+  private fileMenuSelected = 0;
   private historyIdx = -1;
   private commandBuffer = "";
   private searchBuffer = "";
@@ -349,10 +370,16 @@ export class ThrydApp {
     this.noColor = options.noColor ?? false;
     this.readOnly = options.readOnly ?? false;
     this.backend = options.backend;
+    this.availableBackends = options.availableBackends ?? [];
     this.availableSessions = options.availableSessions ?? [];
+    this.onNewSession = options.onNewSession;
     this.onSwitchSession = options.onSwitchSession;
+    this.onSwitchBackend = options.onSwitchBackend;
+    this.onOpenNativeCli = options.onOpenNativeCli;
     this.onQuit = options.onQuit;
     this.fixedNowMs = options.nowMs;
+    const initCwd = options.initialSession?.cwd ?? ".";
+    this.workspaceFiles = options.workspaceFiles ?? scanWorkspaceFiles(initCwd);
 
     this.theme = resolveTheme(this.config.ui.theme, this.noColor);
     this.glyphs = this.ascii ? ASCII_GLYPHS : UNICODE_GLYPHS;
@@ -389,6 +416,47 @@ export class ThrydApp {
 
   getSession(): ThreadSession {
     return this.grouper.getSession();
+  }
+
+  /** Replace the active live backend handle (e.g. after resuming a session or switching CLIs). */
+  setBackend(handle: LiveBackendHandle): void {
+    this.backend = handle;
+  }
+
+  /** Update the discovered session summaries list. */
+  setAvailableSessions(items: SessionSummaryItem[]): void {
+    this.availableSessions = items;
+  }
+
+  /**
+   * Temporarily suspend thryd's alternate screen and hand the real TTY directly to the native CLI
+   * for interactive setup/admin flows (/plugin, /mcp, /login, /config), then return cleanly to thryd.
+   */
+  private openNativeCli(reasonCmd?: string): boolean {
+    const backend = this.getSession().backend;
+    if (this.onOpenNativeCli) {
+      this.onOpenNativeCli(backend, reasonCmd);
+      this.statusToast = `Handed off ${reasonCmd ?? backend} to native ${backend}`;
+      return true;
+    }
+    if (!this.host) {
+      return false;
+    }
+    const cwd = this.getSession().cwd || process.cwd();
+    const run = (): void => {
+      process.stdout.write(
+        `\n[thryd] Opening native ${backend}${reasonCmd ? ` for ${reasonCmd}` : ""} — exit ${backend} when done to return to thryd.\n\n`,
+      );
+      spawnSync(backend, [], {
+        stdio: "inherit",
+        cwd,
+        shell: process.platform === "win32",
+      });
+    };
+    this.host.suspendForExternal(run);
+    this.refreshSlashCatalog();
+    this.statusToast = `Returned from native ${backend}`;
+    return true;
   }
 
   getMode(): AppMode {
@@ -769,7 +837,7 @@ export class ThrydApp {
       this.renderMarks(buf, headerRows, bodyHeight, width);
     }
 
-    // Live slash-command autocomplete popup in INSERT mode
+    // Live slash-command OR @file autocomplete popup in INSERT mode
     if (
       this.mode === "INSERT" &&
       !this.drawer &&
@@ -780,6 +848,14 @@ export class ThrydApp {
       const slashMatches = filterSlashCommands(this.slashCatalog, this.inputBuffer);
       if (slashMatches.length > 0) {
         this.renderSlashMenu(buf, headerRows, bodyHeight, width, slashMatches);
+      } else {
+        const atToken = extractActiveAtToken(this.inputBuffer, this.inputCursor);
+        if (atToken) {
+          const fileMatches = filterWorkspaceFiles(this.workspaceFiles, atToken.query, 8);
+          if (fileMatches.length > 0) {
+            this.renderAtFileMenu(buf, headerRows, bodyHeight, width, fileMatches, atToken.query);
+          }
+        }
       }
     }
 
@@ -1077,7 +1153,9 @@ export class ThrydApp {
           hint: `[${c.source}]`,
           run: () => {
             if (c.hostInteractiveOnly) {
-              this.statusToast = `Run '${backend}' directly once for ${c.name} — thryd never handles auth/host setup`;
+              if (!this.openNativeCli(c.name)) {
+                this.statusToast = `Run '${backend}' directly once for ${c.name} — thryd never handles auth/host setup`;
+              }
               return;
             }
             if (this.backend) {
@@ -1194,10 +1272,48 @@ export class ThrydApp {
             this.marksOpen = true;
           },
         },
+        ...(!this.readOnly
+          ? [
+              {
+                label: `Open native ${this.getSession().backend} (/plugin, /mcp, /login)`,
+                hint: "TTY",
+                run: () => {
+                  if (!this.openNativeCli()) {
+                    this.statusToast = `Run '${this.getSession().backend}' directly in your terminal for interactive setup`;
+                  }
+                },
+              },
+            ]
+          : []),
       ];
     }
 
+    const activeBackend = this.getSession().backend;
+    const otherBackends = !this.readOnly
+      ? this.availableBackends.filter((b) => b !== activeBackend)
+      : [];
+
     return [
+      ...otherBackends.map((b) => ({
+        label: `Switch CLI -> ${b}`,
+        hint: "backend",
+        run: () => {
+          if (!this.onSwitchBackend) {
+            this.statusToast = `Run: thryd --backend ${b}`;
+            return;
+          }
+          void this.onSwitchBackend(b).then((res) => {
+            if (res) {
+              this.backend = res.backend;
+              if (res.sessions) this.availableSessions = res.sessions;
+              this.loadSession(res.session);
+              this.mode = "INSERT";
+              this.statusToast = `Switched CLI -> ${b}`;
+              this.renderIfMounted();
+            }
+          });
+        },
+      })),
       {
         label: "Expand all stages & responses",
         hint: "zR",
@@ -1258,6 +1374,18 @@ export class ThrydApp {
       {
         label: "Theme: Catppuccin Mocha",
         run: () => this.executeCommand("theme catppuccin-mocha"),
+      },
+      {
+        label: "Theme: VS Code Dark+",
+        run: () => this.executeCommand("theme vscode-dark"),
+      },
+      {
+        label: "Theme: Tokyo Night",
+        run: () => this.executeCommand("theme tokyo-night"),
+      },
+      {
+        label: "Theme: Dracula",
+        run: () => this.executeCommand("theme dracula"),
       },
       {
         label: "Theme: Nord",
@@ -1536,14 +1664,10 @@ export class ThrydApp {
 
     const activeBackend = this.getSession().backend;
     const backendCount = this.availableSessions.filter((s) => s.backend === activeBackend).length;
-    const totalCount = this.availableSessions.length;
-    const scope = picker.scope ?? "backend";
     const title =
       picker.kind === "turns"
         ? " Fuzzy Turn Picker (Tab: sessions · Esc: close) "
-        : scope === "all"
-          ? ` Sessions: All CLIs (${totalCount}) [Tab: ${activeBackend} only (${backendCount}) · Esc: close] `
-          : ` Sessions: ${activeBackend} (${backendCount}) [Tab: All CLIs (${totalCount}) · Esc: close] `;
+        : ` ${activeBackend} Sessions (${backendCount})  [Enter/Click: resume · Esc: close] `;
 
     for (let dy = 0; dy < boxH; dy++) {
       const y = y0 + dy;
@@ -1575,8 +1699,8 @@ export class ThrydApp {
     this.lastPickerBox = { x0, y0, boxW, boxH, scrollStart };
     if (items.length === 0) {
       const emptyMsg =
-        picker.kind === "sessions" && scope !== "all" && totalCount > 0
-          ? `No saved ${activeBackend} sessions yet — click header or press Tab for all ${totalCount}`
+        picker.kind === "sessions"
+          ? `No saved ${activeBackend} sessions yet`
           : "(no matching items)";
       buf.writeText(
         x0 + 2,
@@ -1614,6 +1738,7 @@ export class ThrydApp {
     label: string;
     turnIndex?: number;
     session?: SessionSummaryItem;
+    isNewSession?: boolean;
   }> {
     if (!this.picker) return [];
     if (this.picker.kind === "turns") {
@@ -1624,16 +1749,75 @@ export class ThrydApp {
     }
     const q = this.picker.query.toLowerCase();
     const activeBackend = this.getSession().backend;
-    const scope = this.picker.scope ?? "backend";
-    return this.availableSessions
-      .filter((s) => scope === "all" || s.backend === activeBackend)
-      .filter(
-        (s) => !q || s.title.toLowerCase().includes(q) || s.sessionID.toLowerCase().includes(q),
-      )
-      .map((s) => ({
-        label: `[${s.backend}] ${s.title} (${s.sessionID.slice(0, 8)})`,
+    const result: Array<{
+      label: string;
+      turnIndex?: number;
+      session?: SessionSummaryItem;
+      isNewSession?: boolean;
+    }> = [];
+    if (!this.readOnly && this.onNewSession && (!q || "new session".includes(q))) {
+      result.push({
+        label: `+ New ${activeBackend} session`,
+        isNewSession: true,
+      });
+    }
+    for (const s of this.availableSessions) {
+      if (s.backend !== activeBackend) continue;
+      if (q && !s.title.toLowerCase().includes(q) && !s.sessionID.toLowerCase().includes(q)) {
+        continue;
+      }
+      result.push({
+        label: `${s.title} (${s.sessionID.slice(0, 8)})`,
         session: s,
-      }));
+      });
+    }
+    return result;
+  }
+
+  private renderAtFileMenu(
+    buf: ScreenBuffer,
+    startY: number,
+    bodyH: number,
+    width: number,
+    matches: readonly string[],
+    query: string,
+  ): void {
+    const visibleCount = Math.min(matches.length, Math.max(2, bodyH - 3), 8);
+    if (visibleCount <= 0) return;
+    const boxW = Math.min(width - 4, 68);
+    const boxH = visibleCount + 2;
+    const x0 = 2;
+    const y0 = Math.max(startY, startY + bodyH - boxH);
+    this.fileMenuSelected = Math.max(0, Math.min(this.fileMenuSelected, matches.length - 1));
+    const scrollStart = Math.max(0, this.fileMenuSelected - visibleCount + 1);
+
+    for (let i = 0; i < boxH; i++) {
+      buf.writeText(x0, y0 + i, " ".repeat(boxW), { bg: this.theme.menuBg });
+    }
+    buf.writeText(
+      x0 + 2,
+      y0,
+      `@ Files${query ? ` matching "${query}"` : ""}  (↑/↓ · Tab/Enter: insert)`,
+      { fg: this.theme.menuSearch, bg: this.theme.menuBg, bold: true },
+      boxW - 4,
+    );
+    for (let i = 0; i < visibleCount; i++) {
+      const idx = scrollStart + i;
+      const path = matches[idx];
+      if (!path) break;
+      const isSel = idx === this.fileMenuSelected;
+      const rowBg = isSel ? this.theme.menuActiveBg : this.theme.menuBg;
+      if (isSel) {
+        buf.writeText(x0, y0 + 1 + i, " ".repeat(boxW), { bg: rowBg });
+      }
+      buf.writeText(
+        x0 + 2,
+        y0 + 1 + i,
+        `@${path}`,
+        { fg: isSel ? this.theme.selectionFg : this.theme.fg, bg: rowBg, bold: isSel },
+        boxW - 4,
+      );
+    }
   }
 
   private renderQuickfix(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
@@ -2399,28 +2583,27 @@ export class ThrydApp {
           this.picker = null;
           return;
         }
-        // Clicking the top title row toggles scope (active CLI <-> All CLIs)
-        if (m.y === pb.y0) {
-          if (this.picker.kind === "sessions") {
-            this.picker.scope = (this.picker.scope ?? "backend") === "backend" ? "all" : "backend";
-          } else {
-            this.picker.kind = "sessions";
-            this.picker.scope = "backend";
-          }
-          this.picker.selected = 0;
-          return;
-        }
         const rowOffset = m.y - (pb.y0 + 2);
         const items = this.getPickerItems();
         if (rowOffset >= 0 && pb.scrollStart + rowOffset < items.length) {
           const chosen = items[pb.scrollStart + rowOffset];
           this.picker = null;
-          if (chosen?.turnIndex !== undefined) {
+          if (chosen?.isNewSession && this.onNewSession) {
+            void this.onNewSession().then((sess) => {
+              if (sess) {
+                this.loadSession(sess);
+                this.mode = "INSERT";
+                this.statusToast = `Started new ${sess.backend} session`;
+                this.renderIfMounted();
+              }
+            });
+          } else if (chosen?.turnIndex !== undefined) {
             this.jumpToTurn(chosen.turnIndex);
           } else if (chosen?.session && this.onSwitchSession) {
             void this.onSwitchSession(chosen.session).then((sess) => {
               if (sess) {
                 this.loadSession(sess);
+                this.statusToast = `Resumed ${chosen.session!.backend} session (${chosen.session!.sessionID.slice(0, 8)})`;
                 this.renderIfMounted();
               }
             });
@@ -2558,12 +2741,7 @@ export class ThrydApp {
       return;
     }
     if (ev.key === "tab") {
-      if (picker.kind === "sessions") {
-        picker.scope = (picker.scope ?? "backend") === "backend" ? "all" : "backend";
-      } else {
-        picker.kind = "sessions";
-        picker.scope = "backend";
-      }
+      picker.kind = picker.kind === "turns" ? "sessions" : "turns";
       picker.selected = 0;
       return;
     }
@@ -2583,12 +2761,22 @@ export class ThrydApp {
     if (ev.key === "enter") {
       const chosen = items[picker.selected];
       this.picker = null;
-      if (chosen?.turnIndex !== undefined) {
+      if (chosen?.isNewSession && this.onNewSession) {
+        void this.onNewSession().then((sess) => {
+          if (sess) {
+            this.loadSession(sess);
+            this.mode = "INSERT";
+            this.statusToast = `Started new ${sess.backend} session`;
+            this.renderIfMounted();
+          }
+        });
+      } else if (chosen?.turnIndex !== undefined) {
         this.jumpToTurn(chosen.turnIndex);
       } else if (chosen?.session && this.onSwitchSession) {
         void this.onSwitchSession(chosen.session).then((sess) => {
           if (sess) {
             this.loadSession(sess);
+            this.statusToast = `Resumed ${chosen.session!.backend} session (${chosen.session!.sessionID.slice(0, 8)})`;
             this.renderIfMounted();
           }
         });
@@ -2693,8 +2881,36 @@ export class ThrydApp {
       }
     }
 
-    // Tab (outside slash autocomplete) smoothly switches focus back to the chat thread!
-    if (ev.key === "tab" && !hasSlashMenu) {
+    // @file workspace path autocomplete navigation
+    const atToken = !hasSlashMenu ? extractActiveAtToken(this.inputBuffer, this.inputCursor) : null;
+    const atMatches = atToken ? filterWorkspaceFiles(this.workspaceFiles, atToken.query, 8) : [];
+    const hasAtMenu = atMatches.length > 0;
+    if (hasAtMenu && atToken) {
+      if (ev.key === "up" || (ev.ctrl && ev.key === "p")) {
+        this.fileMenuSelected = (this.fileMenuSelected - 1 + atMatches.length) % atMatches.length;
+        return;
+      }
+      if (ev.key === "down" || (ev.ctrl && ev.key === "n")) {
+        this.fileMenuSelected = (this.fileMenuSelected + 1) % atMatches.length;
+        return;
+      }
+      if (ev.key === "tab" || (ev.key === "enter" && !ev.shift && !ev.alt)) {
+        const chosen = atMatches[this.fileMenuSelected];
+        if (chosen) {
+          const replacement = `@${chosen} `;
+          this.inputBuffer =
+            this.inputBuffer.slice(0, atToken.start) +
+            replacement +
+            this.inputBuffer.slice(this.inputCursor);
+          this.inputCursor = atToken.start + replacement.length;
+          this.fileMenuSelected = 0;
+        }
+        return;
+      }
+    }
+
+    // Tab (outside slash/@file autocomplete) smoothly switches focus back to the chat thread!
+    if (ev.key === "tab" && !hasSlashMenu && !hasAtMenu) {
       this.mode = "NORMAL";
       this.pendingKey = "";
       this.slashMenuSelected = 0;
@@ -2885,10 +3101,22 @@ export class ThrydApp {
       return true;
     }
 
-    const hostInteractiveOnly = new Set(["login", "logout", "config", "mcp", "permissions", "vim"]);
+    const hostInteractiveOnly = new Set([
+      "plugin",
+      "plugins",
+      "login",
+      "logout",
+      "config",
+      "mcp",
+      "permissions",
+      "hooks",
+      "vim",
+    ]);
     if (hostInteractiveOnly.has(cmd)) {
-      const backend = this.getSession().backend;
-      this.statusToast = `Run '${backend}' directly once for /${cmd} — thryd never handles auth/host setup`;
+      if (!this.openNativeCli(`/${cmd}`)) {
+        const backend = this.getSession().backend;
+        this.statusToast = `Run '${backend}' directly once for /${cmd} — thryd never handles auth/host setup`;
+      }
       return true;
     }
 
@@ -3727,7 +3955,13 @@ export class ThrydApp {
       case "theme":
         if (arg && THEMES[arg]) {
           this.theme = resolveTheme(arg, this.noColor);
-          this.statusToast = `Theme: ${arg}`;
+          this.config.ui.theme = arg;
+          try {
+            saveConfig(this.config, this.configPath);
+          } catch {
+            // ignore in read-only environments
+          }
+          this.statusToast = `Theme: ${arg} (saved)`;
         } else {
           this.statusToast = `Available themes: ${Object.keys(THEMES).join(", ")}`;
         }

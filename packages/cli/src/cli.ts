@@ -471,9 +471,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   }
 
   // Live session
-  const backendName = await resolveBackend(args.backend, args.noColor);
-  if (!backendName) {
-    return detectAvailableBackends().length === 0 ? 1 : 0;
+  const detectedBackends = detectAvailableBackends();
+  let activeBackendName = await resolveBackend(args.backend, args.noColor);
+  if (!activeBackendName) {
+    return detectedBackends.length === 0 ? 1 : 0;
   }
   let initialSession: ThreadSession | undefined;
   if (args.resume) {
@@ -485,22 +486,25 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
   }
 
-  const bridge = createLiveBridge(backendName, cwd, {
+  let activeBridge = createLiveBridge(activeBackendName, cwd, {
     resumeID: args.resume,
     model: args.model,
     permissionMode: args.permissionMode,
     extraArgs: args.extraArgs,
   });
+
+  const makeEmptySession = (backend: BackendName, sessionID?: string): ThreadSession => ({
+    sessionID: sessionID ?? `thryd-${Date.now()}`,
+    backend,
+    model: args.model ?? backend,
+    cwd,
+    turns: [],
+    totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
+    totalCostUSD: 0,
+  });
+
   const app = new ThrydApp({
-    initialSession: initialSession ?? {
-      sessionID: args.resume ?? `thryd-${Date.now()}`,
-      backend: backendName,
-      model: args.model ?? backendName,
-      cwd,
-      turns: [],
-      totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
-      totalCostUSD: 0,
-    },
+    initialSession: initialSession ?? makeEmptySession(activeBackendName, args.resume),
     config,
     configPath: args.configPath,
     permissionMode: args.permissionMode ?? "default",
@@ -508,27 +512,74 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ascii: args.ascii,
     noColor: args.noColor,
     readOnly: false,
-    backend: bridge.handle,
+    backend: activeBridge.handle,
+    availableBackends: detectedBackends,
     availableSessions,
+    onNewSession: async () => {
+      activeBridge.handle.close();
+      activeBridge = createLiveBridge(activeBackendName!, cwd, {
+        model: args.model,
+        permissionMode: args.permissionMode,
+        extraArgs: args.extraArgs,
+      });
+      activeBridge.onEvent((ev) => app.pushEvent(ev));
+      activeBridge.start();
+      app.setBackend(activeBridge.handle);
+      app.setAvailableSessions(discoverAllSessions(cwd));
+      return makeEmptySession(activeBackendName!);
+    },
     onSwitchSession: async (item) => {
       if (!item.filePath) return null;
-      const hint =
+      const targetBackend: BackendName =
         item.backend === "pi" ||
         item.backend === "opencode" ||
         item.backend === "claude" ||
         item.backend === "agy"
           ? item.backend
-          : undefined;
-      return parseTranscriptAuto(readFileSync(item.filePath, "utf8"), hint);
+          : activeBackendName!;
+      const loaded = parseTranscriptAuto(readFileSync(item.filePath, "utf8"), targetBackend);
+      // Respawn live bridge pointing directly at the resumed session ID / file so follow-up prompts continue it!
+      activeBridge.handle.close();
+      activeBackendName = targetBackend;
+      const resumeArg = targetBackend === "pi" ? item.filePath : item.sessionID;
+      activeBridge = createLiveBridge(targetBackend, cwd, {
+        resumeID: resumeArg,
+        model: args.model,
+        permissionMode: args.permissionMode,
+        extraArgs: args.extraArgs,
+      });
+      activeBridge.onEvent((ev) => app.pushEvent(ev));
+      activeBridge.start();
+      app.setBackend(activeBridge.handle);
+      return loaded;
+    },
+    onSwitchBackend: async (nextBackend) => {
+      activeBridge.handle.close();
+      activeBackendName = nextBackend;
+      const st = loadState();
+      st.lastBackend = nextBackend;
+      saveState(st);
+      activeBridge = createLiveBridge(nextBackend, cwd, {
+        model: args.model,
+        permissionMode: args.permissionMode,
+        extraArgs: args.extraArgs,
+      });
+      activeBridge.onEvent((ev) => app.pushEvent(ev));
+      activeBridge.start();
+      return {
+        session: makeEmptySession(nextBackend),
+        backend: activeBridge.handle,
+        sessions: discoverAllSessions(cwd),
+      };
     },
   });
 
-  bridge.onEvent((ev) => app.pushEvent(ev));
-  bridge.start();
+  activeBridge.onEvent((ev) => app.pushEvent(ev));
+  activeBridge.start();
   app.start();
 
   if (args.prompt) {
-    bridge.handle.sendPrompt(args.prompt);
+    activeBridge.handle.sendPrompt(args.prompt);
   }
 
   return 0;

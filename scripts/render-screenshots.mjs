@@ -197,7 +197,12 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
   const app = new ThrydApp({
     initialSession: session,
     config: structuredClone(DEFAULT_CONFIG),
-    readOnly: true,
+    readOnly: false,
+    backend: {
+      sendPrompt: () => undefined,
+      interrupt: () => undefined,
+      close: () => undefined,
+    },
     gitInfo: { isRepo: true, branch: "main", dirty: true },
     availableSessions: [
       {
@@ -211,33 +216,26 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
         sessionID: "s2",
         title: "Add rate limiter",
         cwd: "/repo",
-        backend: "pi",
+        backend: "claude",
         updatedAt: FIXED_NOW - 60000,
       },
       {
         sessionID: "s3",
         title: "Migrate SQLite",
         cwd: "/repo",
-        backend: "opencode",
+        backend: "claude",
         updatedAt: FIXED_NOW - 120000,
-      },
-      {
-        sessionID: "s4",
-        title: "Audit CI pipeline",
-        cwd: "/repo",
-        backend: "agy",
-        updatedAt: FIXED_NOW - 180000,
       },
     ],
     nowMs: FIXED_NOW,
   });
-  app.renderToBuffer(98, 29);
+  app.renderToBuffer(104, 30);
   // Jump to top, move to Turn 2 sub-thread and expand it so both collapsed & expanded states show!
   sendKeys(app, "gg");
   sendKeys(app, "J");
   sendKeys(app, "j");
   sendKeys(app, "\r");
-  const buf = app.renderToBuffer(98, 29);
+  const buf = app.renderToBuffer(104, 30);
   const rendered = renderBufferGroup(buf, {
     title: "thryd — collapsible conversation view (collapsed + expanded + ★ pins)",
     badgeText: "claude",
