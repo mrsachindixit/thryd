@@ -524,10 +524,24 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
 
     // Stat BEFORE reading so lines appended mid-read are caught on the next refresh
-    const initStat = statSync(targetPath);
+    let initStat: ReturnType<typeof statSync>;
+    let initialRaw = "";
+    try {
+      initStat = statSync(targetPath);
+      if (!initStat.isFile()) {
+        process.stderr.write(
+          `thryd --watch: expected a transcript file, got directory: ${targetPath}\n`,
+        );
+        return 1;
+      }
+      initialRaw = readFileSync(targetPath, "utf8");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`thryd --watch: could not read "${targetPath}": ${msg}\n`);
+      return 1;
+    }
     let lastSize = initStat.size;
     let lastMtime = initStat.mtimeMs;
-    const initialRaw = readFileSync(targetPath, "utf8");
     const initialSession = parseTranscriptAuto(initialRaw, targetBackend);
     let fsWatcher: FSWatcher | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -807,7 +821,13 @@ const isDirectEntry =
     process.argv[1].includes("thryd"));
 
 if (isDirectEntry && !process.env.VITEST) {
-  void runCli(process.argv.slice(2)).then((code) => {
-    if (code !== 0) process.exit(code);
-  });
+  void runCli(process.argv.slice(2))
+    .then((code) => {
+      if (code !== 0) process.exit(code);
+    })
+    .catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`thryd: ${msg}\n`);
+      process.exit(1);
+    });
 }

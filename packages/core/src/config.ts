@@ -133,9 +133,18 @@ export const DEFAULT_CONFIG: ThrydConfig = {
 
 /**
  * Compile a regex pattern safely, translating leading PCRE inline flags like `(?i)`
- * into JavaScript RegExp flags so TOML configs work portably.
+ * into JavaScript RegExp flags and rejecting obvious catastrophic-backtracking patterns
+ * (nested quantifiers or overly long patterns).
  */
 export function compileSafeRegex(pattern: string, extraFlags = ""): RegExp | null {
+  if (!pattern || pattern.length > 512) return null;
+  // Reject nested quantifiers such as (a+)+, (.*)*, ([a-z]+){2,} that cause exponential ReDoS
+  if (
+    /\([^()]*[+*][^()]*\)[+*{]/.test(pattern) ||
+    /\([^()]*\{[0-9,]+\}[^()]*\)[+*{]/.test(pattern)
+  ) {
+    return null;
+  }
   try {
     let source = pattern;
     let flags = extraFlags;

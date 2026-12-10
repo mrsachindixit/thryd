@@ -16,7 +16,9 @@ import {
   buildSessionInsights,
   checkForUpdates,
   compareSemver,
+  compileSafeRegex,
   createGitSnapshot,
+  cyclePermissionAction,
   detectSessionLoops,
   evaluatePermissionPolicy,
   exportHtml,
@@ -921,6 +923,95 @@ pattern = "migrations/"
       const audit = buildSessionAudit(sess);
       expect(audit.map((x) => x.filePath).sort()).toEqual(["a.ts", "b.ts"]);
       expect(audit[0]!.beforeTree).toBe(before!.tree);
+
+      // Security invariants: default empty rules STILL enforce sensitive/destructive guards,
+      // PowerShell tool, git push --delete/-d, git diff --output, Grep ~/.ssh, and restricted cycling
+      expect(evaluatePermissionPolicy("Bash", { command: "rm -rf /tmp/x" }, [])?.action).toBe(
+        "ask",
+      );
+      expect(evaluatePermissionPolicy("Read", { file_path: ".env" }, [])?.action).toBe("ask");
+      expect(
+        evaluatePermissionPolicy("PowerShell", { command: "Remove-Item -Recurse C:\\tmp" }, [])
+          ?.action,
+      ).toBe("ask");
+      const broadGitAllow = [
+        { name: "allow git", action: "allow" as const, match_tool: "^Bash$", pattern: "^git\\b" },
+      ];
+      expect(
+        evaluatePermissionPolicy(
+          "Bash",
+          { command: "git push --delete origin main" },
+          broadGitAllow,
+        )?.action,
+      ).toBe("ask");
+      expect(
+        evaluatePermissionPolicy("Bash", { command: "git push -d origin main" }, broadGitAllow)
+          ?.action,
+      ).toBe("ask");
+      const roAllow = setPermissionCategoryAction([], "readonly", "allow");
+      expect(
+        evaluatePermissionPolicy("Bash", { command: "git diff --output=pwn.txt" }, roAllow),
+      ).toBeNull();
+      expect(evaluatePermissionPolicy("Grep", { path: "~/.ssh" }, roAllow)?.action).toBe("ask");
+      expect(cyclePermissionAction("ask", 1, "sensitive")).toBe("deny");
+      expect(cyclePermissionAction("deny", 1, "destructive")).toBe("ask");
+
+      // Per-file git undo: metacharacter filenames ([ab].ts vs a.ts), hostile git config, subfolder cwd, outside path, binary file
+      execFileSync("git", ["config", "color.ui", "always"], { cwd: dir, stdio: "ignore" });
+      execFileSync("git", ["config", "diff.noprefix", "true"], { cwd: dir, stdio: "ignore" });
+      mkdirSync(join(dir, "sub"), { recursive: true });
+      writeFileSync(join(dir, "sub", "a.ts"), "export const litA = 1;\n", "utf8");
+      writeFileSync(join(dir, "sub", "[ab].ts"), "export const bracket = 1;\n", "utf8");
+      writeFileSync(join(dir, "img.bin"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
+      execFileSync("git", ["add", "."], { cwd: dir, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "add edge files"], { cwd: dir, stdio: "ignore" });
+
+      const snapB = await createGitSnapshot(dir, "audit-edge", "t2", "before");
+      writeFileSync(join(dir, "sub", "a.ts"), "export const litA = 2;\n", "utf8");
+      writeFileSync(join(dir, "sub", "[ab].ts"), "export const bracket = 2;\n", "utf8");
+      writeFileSync(join(dir, "img.bin"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x99]));
+      const snapA = await createGitSnapshot(dir, "audit-edge", "t2", "after");
+
+      // Revert ONLY [ab].ts from subfolder cwd -> sub/a.ts MUST stay modified (no glob expansion!)
+      const litRev = await revertSingleFileDiff(
+        join(dir, "sub"),
+        snapB!.tree,
+        snapA!.tree,
+        "[ab].ts",
+      );
+      expect(litRev.ok).toBe(true);
+      expect(readFileSync(join(dir, "sub", "[ab].ts"), "utf8").replace(/\r\n/g, "\n")).toBe(
+        "export const bracket = 1;\n",
+      );
+      expect(readFileSync(join(dir, "sub", "a.ts"), "utf8").replace(/\r\n/g, "\n")).toBe(
+        "export const litA = 2;\n",
+      );
+      // Outside repo path rejected cleanly
+      const outRev = await revertSingleFileDiff(dir, snapB!.tree, snapA!.tree, "../outside.ts");
+      expect(outRev.ok).toBe(false);
+      // Binary file returns clear message instead of misleading conflict
+      const binRev = await revertSingleFileDiff(dir, snapB!.tree, snapA!.tree, "img.bin");
+      expect(binRev.ok).toBe(false);
+      expect(binRev.conflictMessage?.toLowerCase()).toContain("binary");
+
+      // Global search: Windows backslash path, snippet secret redaction, ReDoS guard, accurate tail line number
+      const fakeTok = ["sk", "ant", "api03", "GLOBALLEAK123456789012"].join("-");
+      const winJsonl = join(dir, "win.jsonl");
+      const filler = `${'{"type":"assistant","content":"padding line filler text here"}\n'.repeat(8)}`;
+      writeFileSync(
+        winJsonl,
+        `${filler}{"type":"user","content":"Inspect C:\\\\WS\\\\proj\\\\app.ts with ${fakeTok}"}\n`,
+        "utf8",
+      );
+      const winHits = searchSessionFiles(
+        [{ sessionID: "w1", title: "Win", backend: "claude", path: winJsonl, updatedAt: 300 }],
+        "C:\\WS\\proj",
+        { maxBytesPerFile: 160 },
+      );
+      expect(winHits).toHaveLength(1);
+      expect(winHits[0]!.lineNumber).toBe(9);
+      expect(winHits[0]!.snippet).not.toContain("GLOBALLEAK");
+      expect(compileSafeRegex("(a+)+b")).toBeNull();
     } finally {
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -928,5 +1019,5 @@ pattern = "migrations/"
         // ignore Windows handle lock
       }
     }
-  });
+  }, 30_000);
 });

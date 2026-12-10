@@ -1,5 +1,6 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { compileSafeRegex } from "./config.js";
+import { redactText } from "./redact.js";
 import type { BackendName } from "./types.js";
 
 export interface GlobalSearchSource {
@@ -24,6 +25,8 @@ export interface GlobalSearchOptions {
   maxHits?: number;
   maxHitsPerSession?: number;
   maxBytesPerFile?: number;
+  /** Redact secrets in displayed snippets using config.redact.patterns. */
+  redactPatterns?: readonly string[];
 }
 
 function extractReadableLine(rawLine: string): string {
@@ -83,7 +86,8 @@ function makeSnippet(text: string, matchIndex: number, matchLen: number, maxLen 
 
 /**
  * Search across all local CLI session transcripts read-only (zero LLM calls).
- * Uses ReDoS-safe regex compilation with plain-substring fallback and strict byte/hit caps.
+ * Uses ReDoS-guarded regex compilation with plain-substring fallback, JSON-escaped Windows
+ * path matching, snippet secret redaction, accurate line-number offsets, and strict byte/hit caps.
  */
 export function searchSessionFiles(
   sources: readonly GlobalSearchSource[],
@@ -95,9 +99,11 @@ export function searchSessionFiles(
   const maxHits = options.maxHits ?? 80;
   const maxHitsPerSession = options.maxHitsPerSession ?? 5;
   const maxBytesPerFile = options.maxBytesPerFile ?? 2 * 1024 * 1024;
+  const MAX_LINE_SCAN_CHARS = 16_384;
 
   const regex = compileSafeRegex(q, "i");
   const lowerQ = q.toLowerCase();
+  const escapedLowerQ = lowerQ.replace(/\\/g, "\\\\");
   const sorted = [...sources].sort((a, b) => b.updatedAt - a.updatedAt);
   const hits: GlobalSearchHit[] = [];
 
@@ -106,14 +112,29 @@ export function searchSessionFiles(
     if (!src.path || !existsSync(src.path)) continue;
 
     let raw = "";
+    let lineOffset = 0;
     try {
       const st = statSync(src.path);
       if (!st.isFile() || st.size === 0) continue;
       const toRead = Math.min(st.size, maxBytesPerFile);
+      const startOffset = Math.max(0, st.size - toRead);
       const fd = openSync(src.path, "r");
       try {
+        if (startOffset > 0) {
+          // Count newlines in skipped prefix in 64 KB chunks so reported line numbers stay accurate
+          const chunkBuf = Buffer.allocUnsafe(65_536);
+          let pos = 0;
+          while (pos < startOffset) {
+            const n = readSync(fd, chunkBuf, 0, Math.min(chunkBuf.length, startOffset - pos), pos);
+            if (n <= 0) break;
+            for (let k = 0; k < n; k++) {
+              if (chunkBuf[k] === 0x0a) lineOffset++;
+            }
+            pos += n;
+          }
+        }
         const buf = Buffer.allocUnsafe(toRead);
-        const bytesRead = readSync(fd, buf, 0, toRead, Math.max(0, st.size - toRead));
+        const bytesRead = readSync(fd, buf, 0, toRead, startOffset);
         raw = buf.subarray(0, bytesRead).toString("utf8");
       } finally {
         closeSync(fd);
@@ -126,30 +147,48 @@ export function searchSessionFiles(
     let sessionHits = 0;
     for (let i = 0; i < lines.length; i++) {
       if (hits.length >= maxHits || sessionHits >= maxHitsPerSession) break;
-      const line = lines[i]!;
-      // Fast pre-check before JSON extraction
-      if (regex) {
-        regex.lastIndex = 0;
-        if (!regex.test(line)) continue;
-      } else if (!line.toLowerCase().includes(lowerQ)) {
-        continue;
+      const rawLine = lines[i]!;
+      const line =
+        rawLine.length > MAX_LINE_SCAN_CHARS ? rawLine.slice(0, MAX_LINE_SCAN_CHARS) : rawLine;
+      // Fast pre-check before JSON extraction (handles JSON-escaped Windows backslashes too!)
+      const lowerLine = line.toLowerCase();
+      if (
+        !lowerLine.includes(lowerQ) &&
+        !(escapedLowerQ !== lowerQ && lowerLine.includes(escapedLowerQ))
+      ) {
+        if (regex) {
+          regex.lastIndex = 0;
+          if (!regex.test(line)) continue;
+        } else {
+          continue;
+        }
       }
 
-      const readable = extractReadableLine(line);
-      if (!readable) continue;
+      const readableRaw = extractReadableLine(line);
+      if (!readableRaw) continue;
+      const readable =
+        readableRaw.length > MAX_LINE_SCAN_CHARS
+          ? readableRaw.slice(0, MAX_LINE_SCAN_CHARS)
+          : readableRaw;
 
       let matchIndex = -1;
       let matchLen = q.length;
       if (regex) {
         regex.lastIndex = 0;
         const m = regex.exec(readable);
-        if (!m) continue;
-        matchIndex = m.index;
-        matchLen = m[0]?.length ?? q.length;
-      } else {
+        if (m) {
+          matchIndex = m.index;
+          matchLen = m[0]?.length ?? q.length;
+        }
+      }
+      if (matchIndex === -1) {
         matchIndex = readable.toLowerCase().indexOf(lowerQ);
         if (matchIndex === -1) continue;
+        matchLen = q.length;
       }
+
+      const rawSnippet = makeSnippet(readable, matchIndex, matchLen);
+      const safeSnippet = redactText(rawSnippet, { patterns: options.redactPatterns });
 
       hits.push({
         sessionID: src.sessionID,
@@ -157,8 +196,8 @@ export function searchSessionFiles(
         backend: src.backend,
         path: src.path,
         updatedAt: src.updatedAt,
-        lineNumber: i + 1,
-        snippet: makeSnippet(readable, matchIndex, matchLen),
+        lineNumber: lineOffset + i + 1,
+        snippet: safeSnippet,
       });
       sessionHits++;
     }

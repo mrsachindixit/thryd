@@ -123,9 +123,11 @@ export function parseKeyEvents(data: string): KeyEvent[] {
           else if (code === "1" || code === "7") key = "home";
           else if (code === "4" || code === "8") key = "end";
           else if (code === "11") key = "f1";
-        } else if (final === "u" && modParts[0] === "13") {
-          // Kitty / CSI u Enter with modifiers (e.g. Shift+Enter)
-          key = "enter";
+        } else if (final === "u" && modParts[0]) {
+          // Kitty / CSI u keyboard protocol (e.g. Shift+Enter 13;2u, Ctrl+Shift+F 102;6u / 70;6u)
+          const cp = Number.parseInt(modParts[0], 10);
+          if (cp === 13) key = "enter";
+          else if (cp >= 32 && cp <= 126) key = String.fromCharCode(cp).toLowerCase();
         } else if (final === "P") {
           key = "f1";
         }

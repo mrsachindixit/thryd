@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -167,7 +167,16 @@ export async function revertTurnDiff(
 ): Promise<RevertResult> {
   const repoRoot = (await getRepoRoot(cwd)) ?? cwd;
   const [diffRes, filesRes] = await Promise.all([
-    runGit(repoRoot, ["diff", "--no-ext-diff", "--binary", beforeTree, afterTree]).catch(() => ({
+    runGit(repoRoot, [
+      "diff",
+      "--no-ext-diff",
+      "--no-color",
+      "--no-textconv",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      beforeTree,
+      afterTree,
+    ]).catch(() => ({
       stdout: "",
     })),
     runGit(repoRoot, ["diff", "--name-only", beforeTree, afterTree]).catch(() => ({
@@ -181,6 +190,13 @@ export async function revertTurnDiff(
     .filter(Boolean);
   if (!diff.trim()) {
     return { ok: true, filesAffected: [] };
+  }
+  if (/^Binary files .* differ$/m.test(diff) || /^GIT binary patch$/m.test(diff)) {
+    return {
+      ok: false,
+      filesAffected,
+      conflictMessage: "Binary file changes cannot be auto-reverted cleanly with git apply.",
+    };
   }
 
   const tempDir = mkdtempSync(join(tmpdir(), "thryd-patch-"));
@@ -208,7 +224,16 @@ export async function revertTurnDiff(
   }
 }
 
-/** Return the net unified diff for a single file between two tree SHAs. */
+function toRepoLiteralPathspec(repoRoot: string, cwd: string, filePath: string): string | null {
+  const abs = resolve(cwd, filePath);
+  const rel = relative(repoRoot, abs).replace(/\\/g, "/");
+  if (!rel || rel === "." || rel.startsWith("../") || rel === ".." || isAbsolute(rel)) {
+    return null;
+  }
+  return `:(literal)${rel}`;
+}
+
+/** Return the net unified diff for a single file between two tree SHAs (literal pathspec, safe against globs). */
 export async function getPerFileTreeDiff(
   cwd: string,
   beforeTree: string,
@@ -217,14 +242,20 @@ export async function getPerFileTreeDiff(
 ): Promise<string> {
   const repoRoot = await getRepoRoot(cwd);
   if (!repoRoot || !filePath.trim()) return "";
+  const pathspec = toRepoLiteralPathspec(repoRoot, cwd, filePath);
+  if (!pathspec) return "";
   try {
     const { stdout } = await runGit(repoRoot, [
       "diff",
       "--no-ext-diff",
+      "--no-color",
+      "--no-textconv",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
       beforeTree,
       afterTree,
       "--",
-      filePath,
+      pathspec,
     ]);
     return stdout;
   } catch {
@@ -234,8 +265,8 @@ export async function getPerFileTreeDiff(
 
 /**
  * Conflict-checked single-file revert between two tree SHAs.
- * Uses `git apply --check --reverse` scoped strictly to `-- <filePath>` so unrelated files
- * and later overlapping edits are never harmed.
+ * Uses literal pathspec `:(literal)<relPath>` and `git apply --check --reverse` so metacharacters
+ * like `[ab].ts` never match sibling files and later overlapping edits are never harmed.
  */
 export async function revertSingleFileDiff(
   cwd: string,
@@ -250,19 +281,48 @@ export async function revertSingleFileDiff(
   if (!filePath.trim()) {
     return { ok: false, filesAffected: [], conflictMessage: "No file path specified." };
   }
+  const pathspec = toRepoLiteralPathspec(repoRoot, cwd, filePath);
+  if (!pathspec) {
+    return {
+      ok: false,
+      filesAffected: [],
+      conflictMessage: `Path "${filePath}" is outside the git repository.`,
+    };
+  }
 
-  const diffRes = await runGit(repoRoot, [
-    "diff",
-    "--no-ext-diff",
-    "--binary",
-    beforeTree,
-    afterTree,
-    "--",
-    filePath,
-  ]).catch(() => ({ stdout: "" }));
-  const diff = diffRes.stdout;
+  let diff = "";
+  try {
+    const diffRes = await runGit(repoRoot, [
+      "diff",
+      "--no-ext-diff",
+      "--no-color",
+      "--no-textconv",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      beforeTree,
+      afterTree,
+      "--",
+      pathspec,
+    ]);
+    diff = diffRes.stdout;
+  } catch (err) {
+    const stderr =
+      err && typeof err === "object" && "stderr" in err ? String(err.stderr) : String(err);
+    return {
+      ok: false,
+      filesAffected: [],
+      conflictMessage: stderr.trim() || `Could not compute diff for ${filePath}.`,
+    };
+  }
   if (!diff.trim()) {
     return { ok: true, filesAffected: [] };
+  }
+  if (/^Binary files .* differ$/m.test(diff) || /^GIT binary patch$/m.test(diff)) {
+    return {
+      ok: false,
+      filesAffected: [filePath],
+      conflictMessage: `Binary file "${filePath}" cannot be auto-reverted cleanly with git apply.`,
+    };
   }
 
   const tempDir = mkdtempSync(join(tmpdir(), "thryd-file-patch-"));
@@ -281,7 +341,17 @@ export async function revertSingleFileDiff(
         conflictMessage: stderr.trim() || `Conflict reverting ${filePath} due to later edits.`,
       };
     }
-    await runGit(repoRoot, ["apply", "--reverse", patchFile]);
+    try {
+      await runGit(repoRoot, ["apply", "--reverse", patchFile]);
+    } catch (err) {
+      const stderr =
+        err && typeof err === "object" && "stderr" in err ? String(err.stderr) : String(err);
+      return {
+        ok: false,
+        filesAffected: [filePath],
+        conflictMessage: stderr.trim() || `Failed to apply reverse patch for ${filePath}.`,
+      };
+    }
     return { ok: true, filesAffected: [filePath] };
   } finally {
     rmSync(tempDir, { recursive: true, force: true });

@@ -2674,7 +2674,9 @@ export class ThrydApp {
         path: s.filePath!,
         updatedAt: s.updatedAt,
       }));
-    this.globalSearchHits = searchSessionFiles(sources, this.globalSearchQuery);
+    this.globalSearchHits = searchSessionFiles(sources, this.globalSearchQuery, {
+      redactPatterns: this.config.redact.patterns,
+    });
     this.globalSearchSelected = Math.max(
       0,
       Math.min(this.globalSearchSelected, Math.max(0, this.globalSearchHits.length - 1)),
@@ -2695,16 +2697,21 @@ export class ThrydApp {
     };
     this.globalSearchOpen = false;
     if (this.onSwitchSession) {
-      void this.onSwitchSession(match).then((sess) => {
-        if (sess) {
-          this.loadSession(sess);
-          if (query.trim()) {
-            this.runSearch(query, false);
+      void this.onSwitchSession(match)
+        .then((sess) => {
+          if (sess) {
+            this.loadSession(sess);
+            if (query.trim()) {
+              this.runSearch(query, false);
+            }
+            this.statusToast = `Opened [${hit.backend}] ${hit.sessionTitle} (line ${hit.lineNumber})`;
+            this.renderIfMounted();
           }
-          this.statusToast = `Opened [${hit.backend}] ${hit.sessionTitle} (line ${hit.lineNumber})`;
+        })
+        .catch((err) => {
+          this.statusToast = `Could not open session: ${err instanceof Error ? err.message : String(err)}`;
           this.renderIfMounted();
-        }
-      });
+        });
     } else {
       this.statusToast = `Match in [${hit.backend}] ${hit.sessionTitle} (line ${hit.lineNumber})`;
     }
@@ -2779,14 +2786,21 @@ export class ThrydApp {
           return;
         }
         const cwd = this.getSession().cwd || process.cwd();
-        void revertSingleFileDiff(cwd, entry.beforeTree, entry.afterTree, entry.filePath).then(
-          (res) => {
-            this.statusToast = res.ok
-              ? `✓ Reverted ${entry.filePath} cleanly`
-              : `Conflict: ${res.conflictMessage ?? "later edits touched same lines"}`;
+        void revertSingleFileDiff(cwd, entry.beforeTree, entry.afterTree, entry.filePath)
+          .then((res) => {
+            if (!res.ok) {
+              this.statusToast = `Conflict: ${res.conflictMessage ?? "later edits touched same lines"}`;
+            } else if (res.filesAffected.length === 0) {
+              this.statusToast = `No changes to revert for ${entry.filePath}`;
+            } else {
+              this.statusToast = `✓ Reverted ${entry.filePath} cleanly`;
+            }
             this.renderIfMounted();
-          },
-        );
+          })
+          .catch((err) => {
+            this.statusToast = `Undo error: ${err instanceof Error ? err.message : String(err)}`;
+            this.renderIfMounted();
+          });
         return;
       }
       if (ev.key === "n" || ev.key === "escape") {
@@ -2817,36 +2831,41 @@ export class ThrydApp {
       return;
     }
     if (ev.key === "o") {
-      this.openInEditor(resolve(this.getSession().cwd || process.cwd(), sel.filePath));
+      this.openWorkspaceFileInEditor(sel.filePath);
       return;
     }
     if (ev.key === "d") {
       if (sel.beforeTree && sel.afterTree) {
         const cwd = this.getSession().cwd || process.cwd();
-        void getPerFileTreeDiff(cwd, sel.beforeTree, sel.afterTree, sel.filePath).then((diff) => {
-          this.auditOpen = false;
-          if (!diff.trim()) {
-            this.statusToast = `No git diff for ${sel.filePath}`;
-          } else {
-            const lines: StyledLine[] = diff.split(/\r?\n/).map((line) => ({
-              text: line,
-              fg: line.startsWith("+")
-                ? this.theme.diffAdd
-                : line.startsWith("-")
-                  ? this.theme.diffDel
-                  : line.startsWith("@@")
-                    ? this.theme.diffHunk
-                    : this.theme.fg,
-            }));
-            this.drawer = {
-              title: `Net Diff: ${sel.filePath} (q/Esc to close)`,
-              lines,
-              scroll: 0,
-              filePath: sel.filePath,
-            };
-          }
-          this.renderIfMounted();
-        });
+        void getPerFileTreeDiff(cwd, sel.beforeTree, sel.afterTree, sel.filePath)
+          .then((diff) => {
+            this.auditOpen = false;
+            if (!diff.trim()) {
+              this.statusToast = `No git diff for ${sel.filePath}`;
+            } else {
+              const lines: StyledLine[] = diff.split(/\r?\n/).map((line) => ({
+                text: line,
+                fg: line.startsWith("+")
+                  ? this.theme.diffAdd
+                  : line.startsWith("-")
+                    ? this.theme.diffDel
+                    : line.startsWith("@@")
+                      ? this.theme.diffHunk
+                      : this.theme.fg,
+              }));
+              this.drawer = {
+                title: `Net Diff: ${sel.filePath} (q/Esc to close)`,
+                lines,
+                scroll: 0,
+                filePath: sel.filePath,
+              };
+            }
+            this.renderIfMounted();
+          })
+          .catch((err) => {
+            this.statusToast = `Diff error: ${err instanceof Error ? err.message : String(err)}`;
+            this.renderIfMounted();
+          });
       } else {
         this.auditOpen = false;
         this.openFilePeek(sel.filePath);
@@ -3141,7 +3160,7 @@ export class ThrydApp {
     const cat = PERMISSION_CATEGORIES[this.prefsSelected];
     if (cat && (ev.key === "enter" || ev.key === " " || ev.key === "right" || ev.key === "l")) {
       const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
-      const next = cyclePermissionAction(cur, 1);
+      const next = cyclePermissionAction(cur, 1, cat.id);
       this.config.permissions = setPermissionCategoryAction(this.config.permissions, cat.id, next);
       let saved = false;
       try {
@@ -3158,7 +3177,7 @@ export class ThrydApp {
     }
     if (cat && (ev.key === "left" || ev.key === "h")) {
       const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
-      const next = cyclePermissionAction(cur, -1);
+      const next = cyclePermissionAction(cur, -1, cat.id);
       this.config.permissions = setPermissionCategoryAction(this.config.permissions, cat.id, next);
       let saved = false;
       try {
@@ -4013,7 +4032,19 @@ export class ThrydApp {
     }
     if (ev.ctrl && ev.key === "f" && !this.highlightForm) {
       this.activeMenu = null;
+      this.drawer = null;
+      this.globalSearchOpen = false;
+      this.auditOpen = false;
+      this.auditConfirmPath = undefined;
+      this.prefsOpen = false;
+      this.insightsOpen = false;
+      this.journeyOpen = false;
+      this.journeyNoteInput = null;
       this.highlightsOpen = false;
+      this.picker = null;
+      this.quickfixOpen = false;
+      this.helpOpen = false;
+      this.marksOpen = false;
       this.mode = "SEARCH";
       this.searchBackward = false;
       this.searchBuffer = "";
@@ -4153,12 +4184,21 @@ export class ThrydApp {
             updatedInput: perm.input,
           });
           dequeuePermission();
-          // Auto-approve any other queued requests for the same tool
+          // Auto-approve any other queued requests for the same tool ONLY if policy permits
+          // (never bypass deny, explicit ask, or built-in sensitive/destructive guards!)
           for (const t of this.getSession().turns) {
             if (!t.pendingPermissions) continue;
             const remaining = [];
             for (const q of t.pendingPermissions) {
-              if (this.sessionAllowedTools.has(q.tool)) {
+              const qPolicy = evaluatePermissionPolicy(q.tool, q.input, this.config.permissions);
+              const qExactKey = JSON.stringify([q.tool, extractPermissionTarget(q.tool, q.input)]);
+              const qIsImplicitAsk =
+                qPolicy?.action === "ask" && qPolicy.rule.name.endsWith(":default");
+              const qAllowed =
+                qPolicy?.action !== "deny" &&
+                ((qPolicy?.action !== "ask" && this.sessionAllowedTools.has(q.tool)) ||
+                  (qIsImplicitAsk && this.sessionAllowedExact.has(qExactKey)));
+              if (qAllowed) {
                 this.backend?.sendPermissionResponse?.({
                   requestID: q.requestID,
                   allow: true,
@@ -4573,7 +4613,7 @@ export class ThrydApp {
           if (cat) {
             this.prefsSelected = idx;
             const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
-            const next = cyclePermissionAction(cur, 1);
+            const next = cyclePermissionAction(cur, 1, cat.id);
             this.config.permissions = setPermissionCategoryAction(
               this.config.permissions,
               cat.id,
@@ -4745,10 +4785,51 @@ export class ThrydApp {
     } else if (ev.ctrl && ev.key === "u") {
       this.drawer.scroll = Math.max(0, this.drawer.scroll - 10);
     } else if (ev.key === "o" && this.drawer.filePath) {
-      this.openInEditor(this.drawer.filePath);
+      const cfgPath = this.configPath ?? getDefaultConfigPath();
+      if (resolve(this.drawer.filePath) === resolve(cfgPath)) {
+        this.openPreferencesConfigInEditor();
+      } else {
+        this.openWorkspaceFileInEditor(this.drawer.filePath);
+      }
     } else if (ev.key === "d" && this.drawer.filePath) {
+      const peekPath = this.drawer.filePath;
+      const auditMatch = buildSessionAudit(this.getSession()).find(
+        (f) => f.filePath === peekPath && f.beforeTree && f.afterTree,
+      );
       this.drawer = null;
-      this.openTurnDiffDrawer();
+      if (auditMatch?.beforeTree && auditMatch.afterTree) {
+        const cwd = this.getSession().cwd || process.cwd();
+        void getPerFileTreeDiff(cwd, auditMatch.beforeTree, auditMatch.afterTree, peekPath)
+          .then((diff) => {
+            if (diff.trim()) {
+              const lines: StyledLine[] = diff.split(/\r?\n/).map((line) => ({
+                text: line,
+                fg: line.startsWith("+")
+                  ? this.theme.diffAdd
+                  : line.startsWith("-")
+                    ? this.theme.diffDel
+                    : line.startsWith("@@")
+                      ? this.theme.diffHunk
+                      : this.theme.fg,
+              }));
+              this.drawer = {
+                title: `Net Diff: ${peekPath} (q/Esc to close)`,
+                lines,
+                scroll: 0,
+                filePath: peekPath,
+              };
+            } else {
+              this.openTurnDiffDrawer();
+            }
+            this.renderIfMounted();
+          })
+          .catch(() => {
+            this.openTurnDiffDrawer();
+            this.renderIfMounted();
+          });
+      } else {
+        this.openTurnDiffDrawer();
+      }
     }
   }
 
@@ -4843,7 +4924,7 @@ export class ThrydApp {
       return;
     }
     if (ev.key === "o" && entry?.filePath) {
-      this.openInEditor(entry.filePath, entry.line);
+      this.openWorkspaceFileInEditor(entry.filePath, entry.line);
       return;
     }
     if ((ev.key === "v" || ev.key === "p") && entry?.filePath) {
@@ -5145,6 +5226,15 @@ export class ThrydApp {
     const thrydCommandMap: Record<string, string> = {
       "thryd-help": "help",
       "thryd-journey": "journey",
+      "thryd-insights": "insights",
+      "thryd-prefs": "prefs",
+      "thryd-preferences": "prefs",
+      "thryd-audit": "audit",
+      "thryd-gsearch": arg ? `gsearch ${arg}` : "gsearch",
+      "thryd-handoff": "handoff",
+      "thryd-pr": "pr",
+      "thryd-update": "update",
+      "thryd-peek": arg ? `peek ${arg}` : "peek",
       "thryd-highlights": "highlights",
       "thryd-mode": arg ? `mode ${arg}` : "mode",
       "thryd-theme": arg ? `theme ${arg}` : "theme",
@@ -5982,26 +6072,29 @@ export class ThrydApp {
       process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi");
     const parsed = parseCommandString(editorRaw);
     const baseName = (parsed.cmd.split(/[\\/]/).pop() ?? "").toLowerCase().replace(/\.exe$/i, "");
+    const safePath = resolve(this.getSession().cwd || process.cwd(), filePath);
     const resolved = resolveExecutable(parsed.cmd || "vi");
     const args = [...resolved.prefixArgs, ...parsed.baseArgs];
+    const usesDoubleDash =
+      baseName === "vi" ||
+      baseName === "vim" ||
+      baseName === "nvim" ||
+      baseName === "nano" ||
+      baseName === "emacs" ||
+      baseName === "hx" ||
+      baseName === "helix";
     if (line && line > 0) {
       if (baseName === "code" || baseName === "code-insiders" || baseName === "cursor") {
-        args.push("--goto", `${filePath}:${line}`);
-      } else if (
-        baseName === "vi" ||
-        baseName === "vim" ||
-        baseName === "nvim" ||
-        baseName === "nano" ||
-        baseName === "emacs" ||
-        baseName === "hx" ||
-        baseName === "helix"
-      ) {
-        args.push(`+${line}`, filePath);
+        args.push("--goto", `${safePath}:${line}`);
+      } else if (usesDoubleDash) {
+        args.push(`+${line}`, "--", safePath);
       } else {
-        args.push(filePath);
+        args.push(safePath);
       }
+    } else if (usesDoubleDash) {
+      args.push("--", safePath);
     } else {
-      args.push(filePath);
+      args.push(safePath);
     }
     const run = (): void => {
       spawnSync(resolved.command, args, {
@@ -6014,6 +6107,24 @@ export class ThrydApp {
       this.host.suspendForExternal(run);
     } else {
       run();
+    }
+  }
+
+  /** Confine transcript-supplied file paths to the active workspace before opening $EDITOR. */
+  private openWorkspaceFileInEditor(rawPath: string, line?: number): void {
+    const workspaceRoot = resolve(this.getSession().cwd || process.cwd());
+    const fullPath = resolve(workspaceRoot, rawPath);
+    try {
+      const realRoot = existsSync(workspaceRoot) ? realpathSync(workspaceRoot) : workspaceRoot;
+      const realTarget = existsSync(fullPath) ? realpathSync(fullPath) : fullPath;
+      const rel = relative(realRoot, realTarget);
+      if (rel.startsWith("..") || isAbsolute(rel)) {
+        this.statusToast = `Editor launch blocked outside workspace: ${rawPath}`;
+        return;
+      }
+      this.openInEditor(realTarget, line);
+    } catch {
+      this.statusToast = `Editor launch blocked: cannot verify workspace boundary for ${rawPath}`;
     }
   }
 

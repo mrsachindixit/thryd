@@ -162,7 +162,7 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
         expect(palette.selectedFg, `${name} selectedFg`).toBeTruthy();
         expect(palette.selectedMutedFg, `${name} selectedMutedFg`).toBeTruthy();
         expect(
-          palette.selectedBg === "\x1b[44m" && palette.selectionFg === "\x1b[30m",
+          palette.selectedBg === "\x1b[44m" && palette.selectedFg === "\x1b[30m",
           `${name} must never pair black fg on dark blue bg`,
         ).toBe(false);
       }
@@ -287,8 +287,9 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
       expect(prefsScreen2).toContain("AUTO-ALLOW");
       // Move down to Local tests & linters (index 1) and cycle to AUTO-ALLOW
       sendKeys(app, "\x1b[B\r");
-      // Move down to Destructive commands (index 5) and cycle twice (ASK -> AUTO-ALLOW -> BLOCK)
-      sendKeys(app, "\x1b[B\x1b[B\x1b[B\x1b[B\r\r");
+      // Move down to Destructive commands (index 5) and cycle once (ASK -> BLOCK; destructive/sensitive NEVER cycle to AUTO-ALLOW!)
+      sendKeys(app, "\x1b[B\x1b[B\x1b[B\x1b[B\r");
+      expect(app.renderToBuffer(100, 26).toPlainText()).toContain("✕ BLOCK");
       // Verify clickable [ Edit config.toml ] footer renders and [v] / clicking [v] View raw opens raw TOML preview
       const prefsWithFooter = app.renderToBuffer(100, 26).toPlainText();
       expect(prefsWithFooter).toContain("[ Edit config.toml ]");
@@ -480,8 +481,16 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
   it("passes real bundled CLI subprocess smoke tests (--version, --help, exports, redaction, and clean error handling)", () => {
     const bundlePath = join(process.cwd(), "packages", "cli", "dist", "thryd.bundle.cjs");
     expect(existsSync(bundlePath)).toBe(true);
-    const { VITEST: _vitest, ...childEnv } = process.env;
     const tmpDir = mkdtempSync(join(tmpdir(), "thryd-bundle-smoke-"));
+    const isoHome = join(tmpDir, "home");
+    const { VITEST: _vitest, ...baseEnv } = process.env;
+    const childEnv = {
+      ...baseEnv,
+      HOME: isoHome,
+      USERPROFILE: isoHome,
+      XDG_CONFIG_HOME: join(isoHome, ".config"),
+      APPDATA: join(isoHome, "AppData", "Roaming"),
+    };
     try {
       // 1. --version & --help
       const ver = spawnSync(process.execPath, [bundlePath, "--version"], {
@@ -537,22 +546,33 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
         "utf8",
       );
       const cleanExport = join(tmpDir, "redacted.md");
-      const redRes = spawnSync(
-        process.execPath,
-        [bundlePath, "--view", leakyJsonl, "--export", cleanExport, "--redact"],
-        { encoding: "utf8", env: childEnv },
-      );
-      expect(redRes.status).toBe(0);
-      const redText = readFileSync(cleanExport, "utf8");
-      expect(redText).not.toContain("TESTSECRETKEY");
-      expect(redText).not.toContain(fakeGhToken);
-      expect(redText).not.toContain(fakeAwsKey);
-      expect(redText).not.toContain(fakeExternalPath);
+      const cleanHtml = join(tmpDir, "redacted.html");
+      const cleanJourney = join(tmpDir, "redacted-journey.md");
+      const cleanPr = join(tmpDir, "redacted-pr.md");
+      for (const [flag, outFile] of [
+        ["--export", cleanExport],
+        ["--export", cleanHtml],
+        ["--export-journey", cleanJourney],
+        ["--export-pr", cleanPr],
+      ] as const) {
+        const redRes = spawnSync(
+          process.execPath,
+          [bundlePath, "--view", leakyJsonl, flag, outFile, "--redact"],
+          { encoding: "utf8", env: childEnv },
+        );
+        expect(redRes.status, `Redacted ${flag} failed: ${redRes.stderr}`).toBe(0);
+        const redText = readFileSync(outFile, "utf8");
+        expect(redText).not.toContain("TESTSECRETKEY");
+        expect(redText).not.toContain(fakeGhToken);
+        expect(redText).not.toContain(fakeAwsKey);
+        expect(redText).not.toContain(fakeExternalPath);
+      }
 
-      // 4. Clean error handling on invalid inputs (non-zero exit, NO uncaught JS stack traces!)
+      // 4. Clean error handling on invalid inputs (including watching a directory! Zero JS stack traces!)
       for (const badArgs of [
         ["--backend", "unknown-cli"],
         ["--watch", join(tmpDir, "does-not-exist.jsonl")],
+        ["--watch", tmpDir],
         ["--export-pr", join(tmpDir, "nope.md")],
       ]) {
         const res = spawnSync(process.execPath, [bundlePath, ...badArgs], {
@@ -562,6 +582,7 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
         expect(res.status).not.toBe(0);
         expect(res.stderr).not.toContain("at Object.<anonymous>");
         expect(res.stderr).not.toContain("Error: ENOENT");
+        expect(res.stderr).not.toContain("EISDIR");
       }
     } finally {
       try {
@@ -643,7 +664,10 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
       expect(app.renderToBuffer(110, 26).toPlainText()).toContain("Peek: src/auth/session.ts");
       sendKeys(app, "\x1b");
 
-      // 5. Cross-Session Global Search (Alt+G) searches local transcripts & Enter switches session
+      // 5. Cross-Session Global Search (CSI-u Ctrl+Shift+F AND Alt+G) searches local transcripts & Enter switches session
+      sendKeys(app, "\x1b[102;6u"); // CSI-u Ctrl+Shift+F
+      expect(app.renderToBuffer(110, 26).toPlainText()).toContain("GLOBAL SEARCH");
+      sendKeys(app, "\x1b");
       sendKeys(app, "\x1bg");
       sendKeys(app, "jitter");
       const gScreen = app.renderToBuffer(110, 26).toPlainText();
@@ -660,5 +684,74 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
         // Ignore transient Windows handle lock on temp dir cleanup
       }
     }
+  });
+
+  it("enforces default-empty-config [a] sweep guard, dispatches all /thryd-* slash commands locally, and closes overlays on Ctrl+F", () => {
+    const sentPrompts: string[] = [];
+    const permReplies: Array<{ requestID: string; allow: boolean }> = [];
+    const app = new ThrydApp({
+      config: structuredClone(DEFAULT_CONFIG), // empty permissions[]!
+      noColor: true,
+      readOnly: false,
+      backend: {
+        sendPrompt: (p) => sentPrompts.push(p),
+        sendPermissionResponse: (r) => permReplies.push({ requestID: r.requestID, allow: r.allow }),
+        interrupt: () => undefined,
+        close: () => undefined,
+      },
+      nowMs: FIXED_NOW,
+    });
+    app.pushEvent({ type: "SessionStarted", sessionID: "guard-1", backend: "claude", cwd: "." });
+    app.pushEvent({ type: "UserPrompt", turnID: "t1", text: "Run commands" });
+
+    // Queue a benign Bash command followed by a destructive Bash command under empty permissions[]
+    app.pushEvent({
+      type: "PermissionAsk",
+      turnID: "t1",
+      stepID: "p1",
+      requestID: "req-ls",
+      tool: "Bash",
+      input: { command: "ls -la" },
+    });
+    app.pushEvent({
+      type: "PermissionAsk",
+      turnID: "t1",
+      stepID: "p2",
+      requestID: "req-rm",
+      tool: "Bash",
+      input: { command: "rm -rf ./important" },
+    });
+    expect(app.getMode()).toBe("APPROVAL");
+    // Press 'a' ("allow Bash for session") on ls -> MUST approve req-ls ONLY, leaving req-rm in APPROVAL!
+    sendKeys(app, "a");
+    expect(permReplies).toEqual([{ requestID: "req-ls", allow: true }]);
+    expect(app.getMode()).toBe("APPROVAL");
+    sendKeys(app, "n"); // Deny rm -rf
+    expect(permReplies).toEqual([
+      { requestID: "req-ls", allow: true },
+      { requestID: "req-rm", allow: false },
+    ]);
+
+    // Every cataloged /thryd-* command must dispatch locally (never sent to backend LLM!)
+    for (const [slashCmd, expectedOverlay] of [
+      ["/thryd-insights", "SESSION INSIGHTS"],
+      ["/thryd-prefs", "PREFERENCES"],
+      ["/thryd-audit", "SESSION NET AUDIT"],
+      ["/thryd-gsearch", "GLOBAL SEARCH"],
+      ["/thryd-journey", "DESIGN JOURNEY"],
+    ] as const) {
+      sendKeys(app, "i");
+      sendKeys(app, `${slashCmd}\r`);
+      expect(app.renderToBuffer(100, 24).toPlainText()).toContain(expectedOverlay);
+      sendKeys(app, "\x1b");
+    }
+    expect(sentPrompts).toEqual([]);
+
+    // Pressing Ctrl+F inside Preferences closes Preferences cleanly and enters SEARCH mode
+    sendKeys(app, "\x1bp");
+    expect(app.renderToBuffer(100, 24).toPlainText()).toContain("PREFERENCES");
+    sendKeys(app, "\x06"); // Ctrl+F
+    expect(app.getMode()).toBe("SEARCH");
+    expect(app.renderToBuffer(100, 24).toPlainText()).not.toContain("PREFERENCES");
   });
 });

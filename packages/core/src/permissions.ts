@@ -14,8 +14,8 @@ export interface PermissionCategoryDef {
   rules: ReadonlyArray<{ match_tool?: string; pattern: string }>;
 }
 
-const SHELL_TOOL_MATCH = "^(Bash|run_command|shell|terminal|exec)$";
-const SHELL_TOOL_RE = /^(?:bash|run_command|shell|terminal|exec)$/i;
+const SHELL_TOOL_MATCH = "^(Bash|PowerShell|pwsh|powershell|run_command|shell|terminal|exec)$";
+const SHELL_TOOL_RE = /^(?:bash|powershell|pwsh|run_command|shell|terminal|exec)$/i;
 
 const regexCache = new Map<string, RegExp | null>();
 function getCachedRegex(pattern: string, flags = "i"): RegExp | null {
@@ -52,7 +52,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
       {
         match_tool: SHELL_TOOL_MATCH,
         pattern:
-          "^(git\\s+(status|diff|show|branch(\\s+--list|\\s+-a|\\s+-v)?$|log(?![^\\n]*--output))|ls|dir|pwd|which|where)(\\s|$)",
+          "^(git(?![^\\n]*--output)\\s+(status|diff|show|branch(\\s+--list|\\s+-a|\\s+-v)?$|log)|ls|dir|pwd|which|where)(\\s|$)",
       },
     ],
   },
@@ -102,9 +102,9 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     rules: [
       {
         match_tool:
-          "^(Read|Edit|Write|MultiEdit|read_file|edit_file|write_file|Bash|run_command|shell|terminal|exec)$",
+          "^(Read|Grep|Glob|LS|List|Search|Edit|Write|MultiEdit|read_file|edit_file|write_file|Bash|PowerShell|pwsh|powershell|run_command|shell|terminal|exec)$",
         pattern:
-          "(migrations[/\\\\]|auth[/\\\\]|schema\\.sql|(^|[/\\\\\\s\"'])\\.env($|\\.)|\\.github[/\\\\]workflows[/\\\\]|\\.ssh[/\\\\]|id_rsa|id_ed25519|\\.pem\\b|\\.key\\b|\\.npmrc|credentials|secrets?\\.)",
+          "(migrations[/\\\\]|auth[/\\\\]|schema\\.sql|(^|[/\\\\\\s\"'])\\.env($|\\.)|\\.github[/\\\\]workflows[/\\\\]|\\.ssh([/\\\\]|$)|id_rsa|id_ed25519|\\.pem\\b|\\.key\\b|\\.npmrc|credentials|secrets?\\.)",
       },
     ],
   },
@@ -120,7 +120,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
       {
         match_tool: SHELL_TOOL_MATCH,
         pattern:
-          "(rm\\s+[^\\n]*(?:-(?:[a-z]*r[a-z]*f|[a-z]*f[a-z]*r)\\b|-r\\b[^\\n]*-f\\b|-f\\b[^\\n]*-r\\b|--recursive\\b[^\\n]*--force\\b|--force\\b[^\\n]*--recursive\\b|--recursive\\b[^\\n]*-f\\b|-r\\b[^\\n]*--force\\b)|Remove-Item\\b[^\\n]*-Recurse|\\bdel\\s+/[sqf]|git\\b[^\\n]*\\bpush\\b[^\\n]*(\\s-f\\b|--force\\b)|git\\b[^\\n]*\\breset\\b[^\\n]*--hard\\b|git\\b[^\\n]*\\bbranch\\b[^\\n]*\\s-D\\b|DROP\\s+TABLE|TRUNCATE\\s+TABLE|chmod\\s+777|mkfs\\b|curl\\b[^\\n]*\\|\\s*(sh|bash))",
+          "(rm\\s+[^\\n]*(?:-(?:[a-z]*r[a-z]*f|[a-z]*f[a-z]*r)\\b|-r\\b[^\\n]*-f\\b|-f\\b[^\\n]*-r\\b|--recursive\\b[^\\n]*--force\\b|--force\\b[^\\n]*--recursive\\b|--recursive\\b[^\\n]*-f\\b|-r\\b[^\\n]*--force\\b)|Remove-Item\\b[^\\n]*-Recurse|\\bdel\\s+/[sqf]|git\\b[^\\n]*\\bpush\\b[^\\n]*(\\s-f\\b|--force\\b|--delete\\b|\\s-d\\b)|git\\b[^\\n]*\\breset\\b[^\\n]*--hard\\b|git\\b[^\\n]*\\bbranch\\b[^\\n]*\\s-D\\b|DROP\\s+TABLE|TRUNCATE\\s+TABLE|chmod\\s+777|mkfs\\b|curl\\b[^\\n]*\\|\\s*(sh|bash))",
       },
     ],
   },
@@ -165,13 +165,22 @@ export function getPermissionCategoryAction(
   return def?.defaultAction ?? "ask";
 }
 
-/** Cycle Ask -> Auto-Allow -> Block -> Ask (or reverse with delta = -1). */
+/**
+ * Cycle Ask -> Auto-Allow -> Block -> Ask (or reverse with delta = -1).
+ * For high-risk categories (`sensitive`, `destructive`), restrict UI cycling to Ask <-> Block
+ * so a stray keypress can never accidentally auto-allow secrets or destructive commands.
+ */
 export function cyclePermissionAction(
   current: PermissionAction,
   delta: 1 | -1 = 1,
+  categoryId?: string,
 ): PermissionAction {
-  const order: PermissionAction[] = ["ask", "allow", "deny"];
+  const order: PermissionAction[] =
+    categoryId === "sensitive" || categoryId === "destructive"
+      ? ["ask", "deny"]
+      : ["ask", "allow", "deny"];
   const idx = order.indexOf(current);
+  if (idx === -1) return "ask";
   const next = (idx + delta + order.length) % order.length;
   return order[next]!;
 }
@@ -264,7 +273,6 @@ export function evaluatePermissionPolicy(
   input: unknown,
   rules: readonly PermissionPolicyRule[],
 ): PermissionDecisionMatch | null {
-  if (rules.length === 0) return null;
   const target = extractPermissionTarget(tool, input);
   const isShell = SHELL_TOOL_RE.test(tool);
   const hasChaining = isShell && containsShellMetacharacters(target);
