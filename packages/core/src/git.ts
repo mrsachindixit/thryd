@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -90,14 +90,12 @@ export async function createGitSnapshot(
 
   try {
     const repoRoot = (await getRepoRoot(cwd)) ?? cwd;
-    const { stdout: gitDirOut } = await runGit(repoRoot, ["rev-parse", "--git-dir"]);
-    const gitDir = resolve(repoRoot, gitDirOut.trim());
-    const realIndex = join(gitDir, "index");
-    if (existsSync(realIndex)) {
-      copyFileSync(realIndex, tempIndex);
-    }
-
     const env = { GIT_INDEX_FILE: tempIndex };
+    // Seed from HEAD with zeroed stat cache (avoids racy-git stale stat hits from copying .git/index
+    // when same-size edits land within the same 1-second tick, e.g. macOS Git with NO_NSEC).
+    await runGit(repoRoot, ["read-tree", "HEAD"], env).catch(() => {
+      // Unborn repository (no HEAD commit yet) — start from an empty temporary index.
+    });
     await runGit(repoRoot, ["add", "-A"], env);
     const { stdout: treeOut } = await runGit(repoRoot, ["write-tree"], env);
     const tree = treeOut.trim();

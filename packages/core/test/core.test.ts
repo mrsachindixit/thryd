@@ -882,6 +882,7 @@ pattern = "migrations/"
       writeFileSync(join(dir, "b.ts"), "export const b = 2;\n", "utf8");
       const after = await createGitSnapshot(dir, "audit-sess", "t1", "after");
       expect(before && after).toBeTruthy();
+      expect(after!.tree).not.toBe(before!.tree);
 
       const singleDiff = await getPerFileTreeDiff(dir, before!.tree, after!.tree, "a.ts");
       expect(singleDiff).toContain("export const a = 2;");
