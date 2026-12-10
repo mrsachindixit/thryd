@@ -255,17 +255,47 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
     const turn = turns[ti]!;
     if (ti > 0) {
       rows.push({ segments: [], rawText: "" });
+      if (turn.compactedBefore) {
+        const label = ` ${glyphs.vert === "|" ? "--" : "✂"} ${turn.compactionNote ?? "context compacted"} `;
+        const sideLen = Math.max(4, Math.floor((Math.max(20, width - 4) - label.length) / 2));
+        const divider = `${glyphs.horiz.repeat(sideLen)}${label}${glyphs.horiz.repeat(sideLen)}`;
+        rows.push({
+          segments: [
+            {
+              x: 2,
+              text: divider.slice(0, Math.max(10, width - 4)),
+              style: { fg: theme.warning, bold: true },
+            },
+          ],
+          rawText: label.trim(),
+        });
+      } else {
+        rows.push({
+          segments: [
+            {
+              x: 2,
+              text: glyphs.horiz.repeat(Math.max(10, width - 4)),
+              style: { fg: theme.border, dim: true },
+            },
+          ],
+          rawText: "",
+        });
+      }
+      rows.push({ segments: [], rawText: "" });
+    } else if (turn.compactedBefore) {
+      const label = ` ${glyphs.vert === "|" ? "--" : "✂"} ${turn.compactionNote ?? "context compacted"} `;
+      const sideLen = Math.max(4, Math.floor((Math.max(20, width - 4) - label.length) / 2));
+      const divider = `${glyphs.horiz.repeat(sideLen)}${label}${glyphs.horiz.repeat(sideLen)}`;
       rows.push({
         segments: [
           {
             x: 2,
-            text: glyphs.horiz.repeat(Math.max(10, width - 4)),
-            style: { fg: theme.border, dim: true },
+            text: divider.slice(0, Math.max(10, width - 4)),
+            style: { fg: theme.warning, bold: true },
           },
         ],
-        rawText: "",
+        rawText: label.trim(),
       });
-      rows.push({ segments: [], rawText: "" });
     }
 
     const turnFocusId = `turn:${turn.id}`;
@@ -724,8 +754,17 @@ export function renderRowToBuffer(
     buf.fillRow(y, " ", { bg: theme.selectedBg });
   }
   for (const seg of row.segments) {
-    const style =
-      isFocused && theme.selectedBg ? { ...seg.style, bg: theme.selectedBg } : seg.style;
+    const baseStyle = seg.style ?? {};
+    let style = baseStyle;
+    if (isFocused && theme.selectedBg) {
+      const fg =
+        !baseStyle.fg || baseStyle.fg === theme.fg
+          ? theme.selectedFg || baseStyle.fg
+          : baseStyle.fg === theme.muted || baseStyle.fg === theme.border
+            ? theme.selectedMutedFg || baseStyle.fg
+            : baseStyle.fg;
+      style = { ...baseStyle, fg, bg: theme.selectedBg };
+    }
     buf.writeText(seg.x, y, seg.text, style);
 
     if (searchQuery && row.searchTarget && seg.text.length > 0) {

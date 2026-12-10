@@ -53,6 +53,48 @@ export const THRYD_SLASH_COMMANDS: readonly SlashCommandItem[] = [
     thrydCommand: "journey",
   },
   {
+    name: "/thryd-insights",
+    source: "thryd",
+    description: "Open Session Insights (loops, token spikes, model-tier & rule tips)",
+    thrydCommand: "insights",
+  },
+  {
+    name: "/thryd-prefs",
+    source: "thryd",
+    description: "Open human-friendly permission Preferences (Ask / Auto-Allow / Block)",
+    thrydCommand: "prefs",
+  },
+  {
+    name: "/thryd-audit",
+    source: "thryd",
+    description: "Open End-of-Session Net Audit (all modified files, diff & per-file undo)",
+    thrydCommand: "audit",
+  },
+  {
+    name: "/thryd-gsearch",
+    source: "thryd",
+    description: "Search across all local CLI session transcripts (Ctrl+Shift+F / Alt+G)",
+    thrydCommand: "gsearch",
+  },
+  {
+    name: "/thryd-handoff",
+    source: "thryd",
+    description: "Start a fresh session with a distilled Design Journey Context Handoff",
+    thrydCommand: "handoff",
+  },
+  {
+    name: "/thryd-pr",
+    source: "thryd",
+    description: "Copy ready-to-paste Pull Request description from Design Journey",
+    thrydCommand: "pr",
+  },
+  {
+    name: "/thryd-update",
+    source: "thryd",
+    description: "Check npm registry for a newer thryd-cli release (explicit, never automatic)",
+    thrydCommand: "update",
+  },
+  {
     name: "/thryd-export",
     source: "thryd",
     description: "Export current conversation to Markdown or HTML (:w <file>)",

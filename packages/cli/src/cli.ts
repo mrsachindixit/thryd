@@ -10,6 +10,7 @@ import {
   applyHighlights,
   buildDesignJourney,
   buildPrDescription,
+  checkForUpdates,
   exportHtml,
   exportJourneyMarkdown,
   exportMarkdown,
@@ -27,6 +28,7 @@ const THRYD_VERSION = typeof __THRYD_VERSION__ === "string" ? __THRYD_VERSION__ 
 export interface ParsedCliArgs {
   help: boolean;
   version: boolean;
+  checkUpdate: boolean;
   demo?: BackendName | true;
   backend?: BackendName;
   invalidBackend?: string;
@@ -51,6 +53,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
   const result: ParsedCliArgs = {
     help: false,
     version: false,
+    checkUpdate: false,
     redact: false,
     keepOpen: false,
     ascii: false,
@@ -67,6 +70,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
     }
     if (arg === "-h" || arg === "--help") result.help = true;
     else if (arg === "-v" || arg === "--version") result.version = true;
+    else if (arg === "--check-update") result.checkUpdate = true;
     else if (arg === "--demo") {
       const next = argv[i + 1];
       if (next === "claude" || next === "pi" || next === "opencode" || next === "agy") {
@@ -383,6 +387,7 @@ Options:
   --ascii                          Use ASCII box-drawing characters
   --no-color                       Disable ANSI colors
   --config <path>                  Path to config.toml
+  --check-update                   Check npm registry for a newer thryd-cli release (explicit only)
   -- <native-cli-flags...>         Pass any additional flags straight to the backend CLI
   -v, --version                    Show version
   -h, --help                       Show this help
@@ -478,6 +483,12 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     process.stdout.write(`thryd ${THRYD_VERSION}\n`);
     return 0;
   }
+  if (args.checkUpdate) {
+    const res = await checkForUpdates(THRYD_VERSION);
+    const out = res.status === "error" ? process.stderr : process.stdout;
+    out.write(`${res.message}\n`);
+    return res.status === "error" ? 1 : 0;
+  }
 
   const config = loadConfig(args.configPath);
   const cwd = process.cwd();
@@ -530,6 +541,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ascii: args.ascii,
       noColor: args.noColor,
       readOnly: true,
+      currentVersion: THRYD_VERSION,
       availableSessions,
       onQuit: () => {
         if (pollTimer) clearInterval(pollTimer);
@@ -642,7 +654,19 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       ascii: args.ascii,
       noColor: args.noColor,
       readOnly: true,
+      currentVersion: THRYD_VERSION,
       availableSessions,
+      onSwitchSession: async (item) => {
+        if (!item.filePath || !existsSync(item.filePath)) return null;
+        const targetBackend: BackendName | undefined =
+          item.backend === "pi" ||
+          item.backend === "opencode" ||
+          item.backend === "claude" ||
+          item.backend === "agy"
+            ? item.backend
+            : undefined;
+        return parseTranscriptAuto(readFileSync(item.filePath, "utf8"), targetBackend);
+      },
     });
     app.start();
     return 0;
@@ -701,6 +725,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ascii: args.ascii,
     noColor: args.noColor,
     readOnly: false,
+    currentVersion: THRYD_VERSION,
     backend: activeBridge.handle,
     availableBackends: detectedBackends,
     availableSessions,

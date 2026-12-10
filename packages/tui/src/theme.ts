@@ -11,6 +11,8 @@ export interface ThemePalette {
   error: string;
   magenta: string;
   selectedBg: string;
+  selectedFg: string;
+  selectedMutedFg: string;
   statusBg: string;
   statusFg: string;
   badgeBg: string;
@@ -106,7 +108,9 @@ export const THEMES: Record<string, ThemePalette> = {
     warning: "\x1b[38;2;249;226;175m",
     error: "\x1b[38;2;243;139;168m",
     magenta: "\x1b[38;2;245;194;231m",
-    selectedBg: "\x1b[48;2;49;50;68m",
+    selectedBg: "\x1b[48;2;54;58;79m",
+    selectedFg: "\x1b[38;2;255;255;255m",
+    selectedMutedFg: "\x1b[38;2;205;214;244m",
     statusBg: "\x1b[48;2;30;30;46m",
     statusFg: "\x1b[38;2;205;214;244m",
     badgeBg: "\x1b[48;2;49;50;68m",
@@ -140,7 +144,9 @@ export const THEMES: Record<string, ThemePalette> = {
     warning: "\x1b[38;2;220;220;170m",
     error: "\x1b[38;2;244;71;71m",
     magenta: "\x1b[38;2;197;134;192m",
-    selectedBg: "\x1b[48;2;42;45;46m",
+    selectedBg: "\x1b[48;2;4;57;94m",
+    selectedFg: "\x1b[38;2;255;255;255m",
+    selectedMutedFg: "\x1b[38;2;204;220;235m",
     statusBg: "\x1b[48;2;30;30;30m",
     statusFg: "\x1b[38;2;212;212;212m",
     badgeBg: "\x1b[48;2;51;51;51m",
@@ -174,7 +180,9 @@ export const THEMES: Record<string, ThemePalette> = {
     warning: "\x1b[38;2;224;175;104m",
     error: "\x1b[38;2;247;118;142m",
     magenta: "\x1b[38;2;187;154;247m",
-    selectedBg: "\x1b[48;2;41;46;66m",
+    selectedBg: "\x1b[48;2;46;60;100m",
+    selectedFg: "\x1b[38;2;255;255;255m",
+    selectedMutedFg: "\x1b[38;2;192;202;245m",
     statusBg: "\x1b[48;2;26;27;38m",
     statusFg: "\x1b[38;2;192;202;245m",
     badgeBg: "\x1b[48;2;41;46;66m",
@@ -209,6 +217,8 @@ export const THEMES: Record<string, ThemePalette> = {
     error: "\x1b[38;2;255;85;85m",
     magenta: "\x1b[38;2;255;121;198m",
     selectedBg: "\x1b[48;2;68;71;90m",
+    selectedFg: "\x1b[38;2;255;255;255m",
+    selectedMutedFg: "\x1b[38;2;226;230;248m",
     statusBg: "\x1b[48;2;40;42;54m",
     statusFg: "\x1b[38;2;248;248;242m",
     badgeBg: "\x1b[48;2;68;71;90m",
@@ -242,8 +252,10 @@ export const THEMES: Record<string, ThemePalette> = {
     warning: "\x1b[93m",
     error: "\x1b[91m",
     magenta: "\x1b[95m",
-    selectedBg: "\x1b[44m",
-    statusBg: "\x1b[100m",
+    selectedBg: "\x1b[100m",
+    selectedFg: "\x1b[97m",
+    selectedMutedFg: "\x1b[37m",
+    statusBg: "\x1b[40m",
     statusFg: "\x1b[97m",
     badgeBg: "\x1b[40m",
     diffAdd: "\x1b[92m",
@@ -251,18 +263,18 @@ export const THEMES: Record<string, ThemePalette> = {
     diffHunk: "\x1b[96m",
     searchHitBg: "\x1b[103m",
     searchHitFg: "\x1b[30m",
-    inputBg: "\x1b[46m",
-    inputFg: "\x1b[30m",
+    inputBg: "\x1b[44m",
+    inputFg: "\x1b[97m",
     inputAccent: "\x1b[92m",
-    menuBg: "\x1b[44m",
-    menuActiveBg: "\x1b[46m",
+    menuBg: "\x1b[40m",
+    menuActiveBg: "\x1b[44m",
     menuSessionsBg: "\x1b[40m",
     menuSearch: "\x1b[96m",
     menuCommands: "\x1b[95m",
     menuTools: "\x1b[93m",
     menuView: "\x1b[94m",
-    selectionBg: "\x1b[104m",
-    selectionFg: "\x1b[30m",
+    selectionBg: "\x1b[44m",
+    selectionFg: "\x1b[97m",
   },
   nord: {
     name: "nord",
@@ -276,7 +288,9 @@ export const THEMES: Record<string, ThemePalette> = {
     warning: "\x1b[38;2;235;203;139m",
     error: "\x1b[38;2;191;97;106m",
     magenta: "\x1b[38;2;180;142;173m",
-    selectedBg: "\x1b[48;2;59;66;82m",
+    selectedBg: "\x1b[48;2;67;95;128m",
+    selectedFg: "\x1b[38;2;255;255;255m",
+    selectedMutedFg: "\x1b[38;2;216;222;233m",
     statusBg: "\x1b[48;2;46;52;64m",
     statusFg: "\x1b[38;2;236;239;244m",
     badgeBg: "\x1b[48;2;59;66;82m",
@@ -310,7 +324,9 @@ export const THEMES: Record<string, ThemePalette> = {
     warning: "\x1b[33m",
     error: "\x1b[31m",
     magenta: "\x1b[35m",
-    selectedBg: "\x1b[44m",
+    selectedBg: "\x1b[100m",
+    selectedFg: "\x1b[97m",
+    selectedMutedFg: "\x1b[37m",
     statusBg: "\x1b[40m",
     statusFg: "\x1b[37m",
     badgeBg: "\x1b[40m",
@@ -319,18 +335,18 @@ export const THEMES: Record<string, ThemePalette> = {
     diffHunk: "\x1b[36m",
     searchHitBg: "\x1b[43m",
     searchHitFg: "\x1b[30m",
-    inputBg: "\x1b[42m",
-    inputFg: "\x1b[30m",
+    inputBg: "\x1b[44m",
+    inputFg: "\x1b[97m",
     inputAccent: "\x1b[92m",
-    menuBg: "\x1b[44m",
-    menuActiveBg: "\x1b[46m",
+    menuBg: "\x1b[40m",
+    menuActiveBg: "\x1b[44m",
     menuSessionsBg: "\x1b[40m",
     menuSearch: "\x1b[96m",
     menuCommands: "\x1b[95m",
     menuTools: "\x1b[93m",
     menuView: "\x1b[94m",
-    selectionBg: "\x1b[46m",
-    selectionFg: "\x1b[30m",
+    selectionBg: "\x1b[44m",
+    selectionFg: "\x1b[97m",
   },
 };
 
@@ -347,6 +363,8 @@ export const NO_COLOR_THEME: ThemePalette = {
   error: "",
   magenta: "",
   selectedBg: "",
+  selectedFg: "",
+  selectedMutedFg: "",
   statusBg: "",
   statusFg: "",
   badgeBg: "",
@@ -378,6 +396,19 @@ export function supportsTrueColor(): boolean {
   const ct = (process.env.COLORTERM ?? "").toLowerCase();
   if (ct === "truecolor" || ct === "24bit") return true;
   if (process.env.WT_SESSION) return true; // Windows Terminal supports 24-bit color
+  const tp = (process.env.TERM_PROGRAM ?? "").toLowerCase();
+  if (
+    tp === "vscode" ||
+    tp === "wezterm" ||
+    tp === "iterm.app" ||
+    tp === "alacritty" ||
+    tp === "ghostty" ||
+    tp === "kitty" ||
+    tp === "hyper" ||
+    tp === "mintty"
+  ) {
+    return true;
+  }
   return false;
 }
 

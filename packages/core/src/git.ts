@@ -208,6 +208,86 @@ export async function revertTurnDiff(
   }
 }
 
+/** Return the net unified diff for a single file between two tree SHAs. */
+export async function getPerFileTreeDiff(
+  cwd: string,
+  beforeTree: string,
+  afterTree: string,
+  filePath: string,
+): Promise<string> {
+  const repoRoot = await getRepoRoot(cwd);
+  if (!repoRoot || !filePath.trim()) return "";
+  try {
+    const { stdout } = await runGit(repoRoot, [
+      "diff",
+      "--no-ext-diff",
+      beforeTree,
+      afterTree,
+      "--",
+      filePath,
+    ]);
+    return stdout;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Conflict-checked single-file revert between two tree SHAs.
+ * Uses `git apply --check --reverse` scoped strictly to `-- <filePath>` so unrelated files
+ * and later overlapping edits are never harmed.
+ */
+export async function revertSingleFileDiff(
+  cwd: string,
+  beforeTree: string,
+  afterTree: string,
+  filePath: string,
+): Promise<RevertResult> {
+  const repoRoot = await getRepoRoot(cwd);
+  if (!repoRoot) {
+    return { ok: false, filesAffected: [], conflictMessage: "Not inside a git repository." };
+  }
+  if (!filePath.trim()) {
+    return { ok: false, filesAffected: [], conflictMessage: "No file path specified." };
+  }
+
+  const diffRes = await runGit(repoRoot, [
+    "diff",
+    "--no-ext-diff",
+    "--binary",
+    beforeTree,
+    afterTree,
+    "--",
+    filePath,
+  ]).catch(() => ({ stdout: "" }));
+  const diff = diffRes.stdout;
+  if (!diff.trim()) {
+    return { ok: true, filesAffected: [] };
+  }
+
+  const tempDir = mkdtempSync(join(tmpdir(), "thryd-file-patch-"));
+  const patchFile = join(tempDir, "file.patch");
+  try {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(patchFile, diff, "utf8");
+    try {
+      await runGit(repoRoot, ["apply", "--check", "--reverse", patchFile]);
+    } catch (err) {
+      const stderr =
+        err && typeof err === "object" && "stderr" in err ? String(err.stderr) : String(err);
+      return {
+        ok: false,
+        filesAffected: [filePath],
+        conflictMessage: stderr.trim() || `Conflict reverting ${filePath} due to later edits.`,
+      };
+    }
+    await runGit(repoRoot, ["apply", "--reverse", patchFile]);
+    return { ok: true, filesAffected: [filePath] };
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 /** Prune private `refs/thryd/*` refs older than maxAgeDays (0 deletes all). */
 export async function gcGitSnapshots(cwd: string, maxAgeDays = 14): Promise<number> {
   try {

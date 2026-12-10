@@ -12,3 +12,6 @@ export * from "./journey.js";
 export * from "./exec.js";
 export * from "./permissions.js";
 export * from "./insights.js";
+export * from "./update-check.js";
+export * from "./global-search.js";
+export * from "./audit.js";

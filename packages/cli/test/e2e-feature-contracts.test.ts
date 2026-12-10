@@ -16,7 +16,7 @@ import {
   loadConfig,
   parseConfigToml,
 } from "@thryd/core";
-import { ThrydApp, parseKeyEvents } from "@thryd/tui";
+import { THEMES, ThrydApp, parseKeyEvents } from "@thryd/tui";
 import { describe, expect, it } from "vitest";
 import { getDemoTranscript } from "../src/demo-fixtures.js";
 
@@ -133,8 +133,10 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
       expect(switchedFromPeek).toContain("SESSION INSIGHTS");
       expect(switchedFromPeek).not.toContain("Peek: src/auth/session.ts");
 
-      // Full arrow-key cycle from Insights -> Highlights -> Commands -> Mode -> Tools -> View -> Help -> Sessions -> Journey -> Insights
+      // Full arrow-key cycle from Insights -> Search -> Highlights -> Commands -> Mode -> Tools -> View -> Help -> Sessions -> Journey -> Insights
+      // (safely skipping Quit!)
       const expectedTrail = [
+        "/",
         "★ Watchlist Highlights",
         "Commands",
         "Permission Mode",
@@ -153,6 +155,17 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
       // Reverse one step back to Journey
       sendKeys(app, "\x1b[D");
       expect(app.renderToBuffer(120, 30).toPlainText()).toContain("DESIGN JOURNEY");
+
+      // Theme selection contrast invariant across ALL 7 built-in themes (never black-on-dark-blue!)
+      for (const [name, palette] of Object.entries(THEMES)) {
+        expect(palette.selectedBg, `${name} selectedBg`).toBeTruthy();
+        expect(palette.selectedFg, `${name} selectedFg`).toBeTruthy();
+        expect(palette.selectedMutedFg, `${name} selectedMutedFg`).toBeTruthy();
+        expect(
+          palette.selectedBg === "\x1b[44m" && palette.selectionFg === "\x1b[30m",
+          `${name} must never pair black fg on dark blue bg`,
+        ).toBe(false);
+      }
     } finally {
       try {
         rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -474,6 +487,7 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
       expect(help.stdout).toContain("--watch");
       expect(help.stdout).toContain("--export-pr");
       expect(help.stdout).toContain("--export-journey");
+      expect(help.stdout).toContain("--check-update");
 
       // 2. --demo exports (Markdown, HTML, Journey, PR)
       const mdPath = join(tmpDir, "demo.md");
@@ -536,6 +550,96 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
         expect(res.stderr).not.toContain("at Object.<anonymous>");
         expect(res.stderr).not.toContain("Error: ENOENT");
       }
+    } finally {
+      try {
+        rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // Ignore transient Windows handle lock on temp dir cleanup
+      }
+    }
+  });
+
+  it("verifies Compaction Dividers, Global Search (Alt+G), Net Audit (r), and explicit click-only Update Check", async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "thryd-contract-v02plus-"));
+    try {
+      const sFile = join(tmpDir, "past-session.jsonl");
+      writeFileSync(sFile, getDemoTranscript("agy"), "utf8");
+
+      let updateCalls = 0;
+      let switchedTo: string | null = null;
+      const session = loadDemoSession("claude");
+      session.turns[1]!.compactedBefore = true;
+      session.turns[1]!.compactionNote = "context compacted (42k tok)";
+
+      const app = new ThrydApp({
+        initialSession: session,
+        config: structuredClone(DEFAULT_CONFIG),
+        currentVersion: "0.1.0",
+        updateCheckFn: async () => {
+          updateCalls++;
+          return {
+            status: "update-available",
+            currentVersion: "0.1.0",
+            latestVersion: "0.2.0",
+            upgradeCommand: "npm install -g thryd-cli@latest",
+            message: "Update available: v0.1.0 -> v0.2.0 — run: npm install -g thryd-cli@latest",
+          };
+        },
+        availableSessions: [
+          {
+            sessionID: "demo-agy-001",
+            title: "Fix retry jitter",
+            cwd: tmpDir,
+            backend: "agy",
+            filePath: sFile,
+            updatedAt: FIXED_NOW,
+          },
+        ],
+        onSwitchSession: async (item) => {
+          switchedTo = item.sessionID;
+          return loadDemoSession("agy");
+        },
+        noColor: true,
+        readOnly: true,
+        nowMs: FIXED_NOW,
+      });
+
+      // 1. Update check MUST NOT run automatically on startup!
+      app.renderToBuffer(110, 26);
+      expect(updateCalls).toBe(0);
+
+      // 2. Compaction Divider renders cleanly in the thread timeline
+      sendKeys(app, "gg");
+      const withDivider = app.renderToBuffer(110, 28).toPlainText();
+      expect(withDivider).toContain("context compacted (42k tok)");
+
+      // 3. Explicit :update triggers click-only update check cleanly
+      app.executeCommand("update");
+      await new Promise((r) => setTimeout(r, 15));
+      expect(updateCalls).toBe(1);
+      expect(app.renderToBuffer(110, 26).toPlainText()).toContain(
+        "Update available: v0.1.0 -> v0.2.0",
+      );
+
+      // 4. End-of-Session Net Audit (r) lists modified files and Quick-Peeks on Enter
+      sendKeys(app, "r");
+      const auditScreen = app.renderToBuffer(110, 26).toPlainText();
+      expect(auditScreen).toContain("SESSION NET AUDIT");
+      expect(auditScreen).toContain("src/auth/session.ts");
+      sendKeys(app, "\r");
+      expect(app.renderToBuffer(110, 26).toPlainText()).toContain("Peek: src/auth/session.ts");
+      sendKeys(app, "\x1b");
+
+      // 5. Cross-Session Global Search (Alt+G) searches local transcripts & Enter switches session
+      sendKeys(app, "\x1bg");
+      sendKeys(app, "jitter");
+      const gScreen = app.renderToBuffer(110, 26).toPlainText();
+      expect(gScreen).toContain("GLOBAL SEARCH");
+      expect(gScreen).toContain("Fix retry jitter");
+      sendKeys(app, "\r");
+      await new Promise((r) => setTimeout(r, 15));
+      expect(switchedTo).toBe("demo-agy-001");
+      expect(app.renderToBuffer(110, 26).toPlainText()).toContain("retry backoff jitter");
     } finally {
       try {
         rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

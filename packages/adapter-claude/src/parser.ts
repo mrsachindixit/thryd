@@ -132,6 +132,30 @@ export function parseClaudeRecord(raw: unknown, state: ClaudeParserState): Agent
     }
 
     if (
+      subtype === "compact_boundary" ||
+      subtype === "microcompact_boundary" ||
+      subtype === "compacted" ||
+      asString(obj.content).toLowerCase().includes("conversation compacted")
+    ) {
+      const meta = (obj.compactMetadata ?? obj.compact_metadata) as
+        | Record<string, unknown>
+        | undefined;
+      const preTokens =
+        typeof meta?.preTokens === "number"
+          ? `${Math.round(meta.preTokens / 1000)}k tok`
+          : typeof meta?.pre_tokens === "number"
+            ? `${Math.round(meta.pre_tokens / 1000)}k tok`
+            : "";
+      const note = preTokens ? `context compacted (${preTokens})` : "context compacted";
+      events.push({
+        type: "ContextCompacted",
+        summary: note,
+        timestamp: asString(obj.timestamp) || undefined,
+      });
+      return events;
+    }
+
+    if (
       subtype === "turn_interrupted" ||
       asString(obj.content).toLowerCase().includes("interrupted")
     ) {

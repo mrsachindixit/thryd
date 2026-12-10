@@ -12,6 +12,15 @@ All notable user-facing changes to **`thryd`** (`thryd-cli`, `pi-thryd`, `openco
 - **Quick-Peek File Viewer (`p` / `v` / `:peek`):** Read-only, workspace-confined numbered file preview overlay for any file created or modified by the agent (256 KB cap, binary detection, transcript fallback), with `d` net-diff toggle, `o` external `$EDITOR` hand-off, and `Esc` to close — fast visibility without turning `thryd` into an IDE clone.
 - **Design Journey Context Handoff (`[h]` in `Alt+J`) & PR Description Builder (`[p]` / `--export-pr`):** Distill a clean, un-spun Context Brief from Design Journey to start a fresh session without losing architectural constraints, or copy/export a redacted PR-ready summary combining Design Journey + changed files + verification status.
 - **Live Sidecar Watch Mode (`thryd --watch [session.jsonl]` / `-w`):** Tail a live native `claude`, `opencode`, `pi`, or `agy` transcript read-only in a second terminal pane with zero subprocess wrapping while keeping collapsible stages, `★` watchlist alerts, live loop warnings, Design Journey, and Session Insights.
+- **End-of-Session Net Audit & Per-File Safe Undo (`r` / `:audit` / `Tools▾ -> Session Net Audit`):** Review every file created or modified across a session with line deltas, Quick-Peek (`p`/`Enter`), per-file net git diff (`d`), and conflict-checked single-file undo (`u`) that leaves unrelated edits untouched.
+- **Cross-Session Global Search (`Ctrl+Shift+F` / `Alt+G` / `:gsearch`):** Instant local regex/substring search across all discovered `claude`, `opencode`, `pi`, and `agy` transcripts read-only — press `Enter` (or click) to open the matching session and jump directly to the hit.
+- **Compaction Dividers (`── ✂ context compacted ──`):** Automatically detects compaction boundaries (`compact_boundary` / `ContextCompacted`) and draws a clear visual divider right in the conversation timeline.
+- **Explicit Click-Only Update Check (`Tools▾ -> Check for updates` / `thryd --check-update` / `:update`):** Check npm for a newer `thryd-cli` release strictly on demand — zero automatic background network calls.
+
+### Improved
+- **Selection & Theme Contrast Across All 7 Themes (`selectedFg` / `selectedMutedFg`):** Eliminated low-contrast selection bars in `Journey`, `Insights`, `Preferences`, `Sessions`, and `ansi-16`, and broadened TrueColor detection (`VS Code`, `WezTerm`, `iTerm2`, `Alacritty`, `Ghostty`, `Kitty`, Windows Terminal).
+- **Full Top-Bar `←`/`→` Menu Cycling & Mouse Handling:** Arrow cycling now walks smoothly through every interactive menu including `Search` (while safely skipping `Quit`); mouse clicks & wheel work cleanly inside `Preferences`, `Insights`, `Net Audit`, `Global Search`, and `Quick-Peek` without bleeding through or prematurely wiping status toasts.
+- **Historical Turn Durations & `agy` Windows Spawning:** Historical interrupted turns now preserve their true duration instead of computing against wall-clock time, and direct `agy.exe` spawning uses `windowsHide: true` on Windows.
 
 ---
 

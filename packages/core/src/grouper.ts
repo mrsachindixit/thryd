@@ -187,6 +187,7 @@ function findStepRecursive(steps: StepNode[], stepID: string): StepNode | undefi
 export class TurnGrouper {
   private session: ThreadSession;
   private turnMap = new Map<string, ThreadTurn>();
+  private pendingCompactionNote: string | null = null;
   private syntheticTurnCounter = 0;
 
   constructor(initial?: Partial<Pick<ThreadSession, "sessionID" | "backend" | "model" | "cwd">>) {
@@ -248,6 +249,11 @@ export class TurnGrouper {
         break;
       }
 
+      case "ContextCompacted": {
+        this.pendingCompactionNote = event.summary?.trim() || "context compacted";
+        break;
+      }
+
       case "UserPrompt": {
         const existing = this.turnMap.get(event.turnID);
         if (existing) {
@@ -263,7 +269,11 @@ export class TurnGrouper {
             status: "running",
             startedAt: event.timestamp,
             usage: emptyUsage(),
+            ...(this.pendingCompactionNote
+              ? { compactedBefore: true, compactionNote: this.pendingCompactionNote }
+              : {}),
           };
+          this.pendingCompactionNote = null;
           this.session.turns.push(turn);
           this.turnMap.set(event.turnID, turn);
         }

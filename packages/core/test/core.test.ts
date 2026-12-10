@@ -12,7 +12,10 @@ import {
   buildJourneyLlmPrompt,
   buildPrDescription,
   buildQuickfixList,
+  buildSessionAudit,
   buildSessionInsights,
+  checkForUpdates,
+  compareSemver,
   createGitSnapshot,
   detectSessionLoops,
   evaluatePermissionPolicy,
@@ -25,6 +28,7 @@ import {
   fuzzyMatchTurns,
   gcGitSnapshots,
   getHighlightedSteps,
+  getPerFileTreeDiff,
   getPermissionCategoryAction,
   getPinnedSteps,
   getTreeDiff,
@@ -35,7 +39,9 @@ import {
   redactText,
   resetPermissionCategories,
   resolveWindowsCmdShim,
+  revertSingleFileDiff,
   revertTurnDiff,
+  searchSessionFiles,
   searchTurns,
   serializeConfigToml,
   setPermissionCategoryAction,
@@ -785,5 +791,142 @@ pattern = "migrations/"
     const cleanReport = buildSessionInsights(cleanGrouper.getSession(), cfg);
     expect(cleanReport.insights.some((i) => i.category === "praise")).toBe(true);
     expect(cleanReport.insights.some((i) => i.category === "model")).toBe(true);
+  });
+
+  it("checks semver updates explicitly (mock fetch), searches cross-session transcripts, builds session audits, and reverts single files cleanly", async () => {
+    // 1. Update check (never runs in background; explicit user-triggered only)
+    expect(compareSemver("0.2.0", "0.1.0")).toBeGreaterThan(0);
+    expect(compareSemver("0.1.0", "0.1.0")).toBe(0);
+    expect(compareSemver("0.1.0", "0.2.0")).toBeLessThan(0);
+
+    const mockUpdateAvailable = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ version: "0.2.0" }),
+    })) as unknown as typeof fetch;
+    const upd = await checkForUpdates("0.1.0", { fetchFn: mockUpdateAvailable });
+    expect(upd.status).toBe("update-available");
+    expect(upd.latestVersion).toBe("0.2.0");
+    expect(upd.message).toContain("npm install -g thryd-cli@latest");
+
+    const mockUpToDate = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ version: "0.2.0" }),
+    })) as unknown as typeof fetch;
+    const same = await checkForUpdates("0.2.0", { fetchFn: mockUpToDate });
+    expect(same.status).toBe("up-to-date");
+
+    const mockErr = (async () => ({ ok: false, status: 503 })) as unknown as typeof fetch;
+    const failed = await checkForUpdates("0.2.0", { fetchFn: mockErr });
+    expect(failed.status).toBe("error");
+
+    // 2. ContextCompacted divider tagging in TurnGrouper
+    const compGrouper = new TurnGrouper({ sessionID: "comp-1", backend: "claude" });
+    compGrouper.push({ type: "UserPrompt", turnID: "t1", text: "Start work" });
+    compGrouper.push({
+      type: "TurnCompleted",
+      turnID: "t1",
+      usage: { inputTokens: 40_000, outputTokens: 200, cacheRead: 0 },
+      durationMs: 1000,
+    });
+    compGrouper.push({ type: "ContextCompacted", summary: "context compacted (40k tok)" });
+    compGrouper.push({ type: "UserPrompt", turnID: "t2", text: "Continue after compact" });
+    const compSession = compGrouper.getSession();
+    expect(compSession.turns[0]!.compactedBefore).toBeUndefined();
+    expect(compSession.turns[1]!.compactedBefore).toBe(true);
+    expect(compSession.turns[1]!.compactionNote).toBe("context compacted (40k tok)");
+
+    // 3. Cross-Session Global Search across local transcripts + single-file git audit & revert
+    const dir = mkdtempSync(join(tmpdir(), "thryd-audit-gsearch-"));
+    try {
+      const f1 = join(dir, "s1.jsonl");
+      const f2 = join(dir, "s2.jsonl");
+      writeFileSync(
+        f1,
+        '{"type":"user","message":{"role":"user","content":"Implement webhook signature verification"}}\n',
+        "utf8",
+      );
+      writeFileSync(
+        f2,
+        '{"type":"assistant","content":"Fixed webhook retry jitter in src/net/retry.ts"}\n',
+        "utf8",
+      );
+      const hits = searchSessionFiles(
+        [
+          { sessionID: "s1", title: "Webhooks", backend: "claude", path: f1, updatedAt: 200 },
+          { sessionID: "s2", title: "Retry", backend: "agy", path: f2, updatedAt: 100 },
+        ],
+        "webhook",
+      );
+      expect(hits).toHaveLength(2);
+      expect(hits[0]!.backend).toBe("claude");
+      expect(hits[1]!.backend).toBe("agy");
+
+      // Single-file conflict-checked revert in a real git repo (leaves sibling file intact!)
+      execFileSync("git", ["init"], { cwd: dir, stdio: "ignore" });
+      execFileSync("git", ["config", "user.email", "test@example.com"], {
+        cwd: dir,
+        stdio: "ignore",
+      });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: dir, stdio: "ignore" });
+      writeFileSync(join(dir, "a.ts"), "export const a = 1;\n", "utf8");
+      writeFileSync(join(dir, "b.ts"), "export const b = 1;\n", "utf8");
+      execFileSync("git", ["add", "."], { cwd: dir, stdio: "ignore" });
+      execFileSync("git", ["commit", "-m", "init"], { cwd: dir, stdio: "ignore" });
+
+      const before = await createGitSnapshot(dir, "audit-sess", "t1", "before");
+      writeFileSync(join(dir, "a.ts"), "export const a = 2;\n", "utf8");
+      writeFileSync(join(dir, "b.ts"), "export const b = 2;\n", "utf8");
+      const after = await createGitSnapshot(dir, "audit-sess", "t1", "after");
+      expect(before && after).toBeTruthy();
+
+      const singleDiff = await getPerFileTreeDiff(dir, before!.tree, after!.tree, "a.ts");
+      expect(singleDiff).toContain("export const a = 2;");
+      expect(singleDiff).not.toContain("export const b = 2;");
+
+      const rev = await revertSingleFileDiff(dir, before!.tree, after!.tree, "a.ts");
+      expect(rev.ok).toBe(true);
+      expect(readFileSync(join(dir, "a.ts"), "utf8").replace(/\r\n/g, "\n")).toBe(
+        "export const a = 1;\n",
+      );
+      // Sibling file b.ts MUST remain untouched!
+      expect(readFileSync(join(dir, "b.ts"), "utf8").replace(/\r\n/g, "\n")).toBe(
+        "export const b = 2;\n",
+      );
+
+      // Audit builder aggregates files cleanly
+      const auditGrouper = new TurnGrouper({
+        sessionID: "audit-sess",
+        backend: "claude",
+        cwd: dir,
+      });
+      auditGrouper.push({ type: "UserPrompt", turnID: "t1", text: "Update a.ts and b.ts" });
+      auditGrouper.push({
+        type: "ToolCall",
+        turnID: "t1",
+        stepID: "e1",
+        tool: "Edit",
+        input: { file_path: "a.ts", old_string: "a = 1", new_string: "a = 2" },
+      });
+      auditGrouper.push({
+        type: "ToolCall",
+        turnID: "t1",
+        stepID: "e2",
+        tool: "Edit",
+        input: { file_path: "b.ts", old_string: "b = 1", new_string: "b = 2" },
+      });
+      const sess = auditGrouper.getSession();
+      sess.turns[0]!.gitSnapshot = { beforeTree: before!.tree, afterTree: after!.tree };
+      const audit = buildSessionAudit(sess);
+      expect(audit.map((x) => x.filePath).sort()).toEqual(["a.ts", "b.ts"]);
+      expect(audit[0]!.beforeTree).toBe(before!.tree);
+    } finally {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // ignore Windows handle lock
+      }
+    }
   });
 });

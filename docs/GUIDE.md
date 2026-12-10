@@ -231,7 +231,7 @@ Typing `/` in `INSERT` mode opens a live-filtered autocomplete menu (`↑`/`↓`
 | Type | Examples | Behavior in `INSERT` Mode |
 | --- | --- | --- |
 | **Native CLI commands & custom skills** | `/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `SKILL.md` | Forwarded directly to the active coding CLI (`claude`, `agy`, `pi`, `opencode`) — never stolen by `thryd`. |
-| **`thryd` UI & session controls** | `/thryd-help`, `/thryd-theme nord`, `/thryd-sessions`, `/thryd-prefs`, `/thryd-insights`, `/thryd-handoff`, `/thryd-pr`, `/thryd-export out.md`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit` | Handled locally by `thryd` (same as `:help`, `:prefs`, `:insights`, `:q` — zero tokens spent). |
+| **`thryd` UI & session controls** | `/thryd-help`, `/thryd-theme nord`, `/thryd-sessions`, `/thryd-prefs`, `/thryd-insights`, `/thryd-audit`, `/thryd-gsearch`, `/thryd-handoff`, `/thryd-pr`, `/thryd-update`, `/thryd-export out.md`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit` | Handled locally by `thryd` (same as `:help`, `:prefs`, `:insights`, `:audit`, `:gsearch`, `:update`, `:q` — zero LLM tokens spent). |
 | **Host interactive setup dialogs** | `/plugin`, `/mcp`, `/login`, `/config`, `/permissions`, `/hooks` | Seamless TTY hand-off: `thryd` suspends its screen, hands your terminal straight to the native CLI (also via `Tools▾ -> Open native <cli>`), and restores your conversation when you exit back. |
 
 *(In `NORMAL` mode, `/` starts Vim-style deep regex search across prompts, replies, thinking, and collapsed steps. Tip: hold `Shift` while dragging with your mouse to select/copy terminal text, or press `y` to yank cleanly!)*

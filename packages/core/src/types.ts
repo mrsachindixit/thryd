@@ -73,6 +73,11 @@ export type AgentEvent =
       timestamp?: string;
     }
   | {
+      type: "ContextCompacted";
+      summary?: string;
+      timestamp?: string;
+    }
+  | {
       type: "Error";
       turnID?: string;
       message: string;
@@ -146,6 +151,8 @@ export interface ThreadTurn {
   pendingPermission?: PendingPermission;
   pendingPermissions?: PendingPermission[];
   gitSnapshot?: GitSnapshotRef;
+  compactedBefore?: boolean;
+  compactionNote?: string;
 }
 
 export interface ThreadSession {

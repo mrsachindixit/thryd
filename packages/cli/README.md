@@ -31,7 +31,8 @@ thryd --watch
 - **Human-Friendly Permission Preferences (`Alt+P` / `:prefs`):** Toggle 6 plain-English categories (*Read-Only*, *Tests*, *Builds*, *File Edits*, *Sensitive Files*, *Destructive*) between `Ask Me`, `Auto-Allow`, and `Block` (saved straight to `config.toml`, with `[o]` to inspect raw TOML).
 - **Dedicated Design Journey (`Alt+J`) + Handoff & PR Builder:** Deterministic, zero-token decision timeline with 2-way jump-to-turn linking, `[h]` fresh-session context handoff prompt, and `[p]` / `--export-pr` redacted PR description generator.
 - **Zero-Token Session Insights (`Alt+I`) & Loop Detection:** Flags edit loops, command retries, token spikes (`⚠ 48k tok`), repetitive approvals (1-key `[a]` to save a safe rule), model-tier coaching, and highlights clean habits.
-- **Quick-Peek File Viewer (`p` / `v`) & Sidecar Watch Mode (`--watch`):** Read-only numbered preview of any touched file inside the workspace, plus live read-only tailing of native CLI sessions.
+- **End-of-Session Net Audit (`r`), Global Search (`Alt+G` / `Ctrl+Shift+F`), Quick-Peek (`p`) & Sidecar Watch Mode (`--watch`):** Review every modified file with conflict-checked single-file undo, search across all local CLI transcripts, quick-peek files read-only, or tail native CLI sessions live in a second pane.
+- **Compaction Dividers & Explicit Update Check (`--check-update`):** Visual `── ✂ context compacted ──` timeline markers and strictly on-demand update checking (`Tools▾ -> Check for updates` — zero background network calls).
 - **Modern Prompt & Clipboard Ergonomics:** Auto-expanding multi-line prompt box, `@file` workspace autocomplete, live `/` command autocomplete, seamless TTY hand-off for native setup dialogs (`/plugin`, `/mcp`, `/login`), live click-and-drag auto-copy, and per-turn conflict-checked git undo (`d`/`u`).
 - **Local-Only & Zero Credentials:** Spawns your existing CLI without reading or proxying tokens.
 

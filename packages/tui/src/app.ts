@@ -19,12 +19,14 @@ import {
   DEFAULT_CONFIG,
   type DesignJourney,
   type GitBranchInfo,
+  type GlobalSearchHit,
   type HighlightRule,
   type JourneyKind,
   type ManualApprovalEntry,
   PERMISSION_CATEGORIES,
   type QuickfixEntry,
   type SearchHit,
+  type SessionAuditFile,
   type SessionInsightsReport,
   type StepNode,
   type ThreadSession,
@@ -39,7 +41,9 @@ import {
   buildJourneyLlmPrompt,
   buildPrDescription,
   buildQuickfixList,
+  buildSessionAudit,
   buildSessionInsights,
+  checkForUpdates,
   createGitSnapshot,
   cyclePermissionAction,
   detectSessionLoops,
@@ -56,6 +60,7 @@ import {
   getDefaultConfigPath,
   getGitBranchInfo,
   getHighlightedSteps,
+  getPerFileTreeDiff,
   getPermissionCategoryAction,
   getTreeDiff,
   getTurnTouchedFiles,
@@ -67,9 +72,11 @@ import {
   parseConfigToml,
   resetPermissionCategories,
   resolveExecutable,
+  revertSingleFileDiff,
   revertTurnDiff,
   saveConfig,
   saveState,
+  searchSessionFiles,
   searchTurns,
   setPermissionCategoryAction,
   shouldAutoExpandTurn,
@@ -83,6 +90,11 @@ import {
   buildThreadLayout,
   renderRowToBuffer,
 } from "./layout.js";
+import {
+  type OverlayBoxGeometry,
+  renderAuditOverlay,
+  renderGlobalSearchOverlay,
+} from "./overlays.js";
 import { ScreenBuffer, wrapText } from "./screen.js";
 import { type SlashCommandItem, buildSlashCommandCatalog, filterSlashCommands } from "./slash.js";
 import { TerminalHost, copyToClipboard, pasteFromClipboard, sendNotification } from "./terminal.js";
@@ -141,6 +153,8 @@ export interface ThrydAppOptions {
   } | null>;
   onOpenNativeCli?: (backend: BackendName, reasonCmd?: string) => void;
   onQuit?: () => void;
+  currentVersion?: string;
+  updateCheckFn?: typeof checkForUpdates;
   gitInfo?: GitBranchInfo;
   nowMs?: number;
 }
@@ -318,6 +332,8 @@ export class ThrydApp {
   private onOpenNativeCli?: (backend: BackendName, reasonCmd?: string) => void;
   private onQuit?: () => void;
   private fixedNowMs?: number;
+  private currentVersion: string;
+  private updateCheckFn: typeof checkForUpdates;
 
   private theme: ThemePalette;
   private glyphs: GlyphSet;
@@ -397,6 +413,16 @@ export class ThrydApp {
   private prefsOpen = false;
   private prefsSelected = 0;
   private lastPrefsBox = { y0: 5, listH: 12, scrollStart: 0 };
+  private globalSearchOpen = false;
+  private globalSearchQuery = "";
+  private globalSearchHits: GlobalSearchHit[] = [];
+  private globalSearchSelected = 0;
+  private lastGlobalSearchBox: OverlayBoxGeometry = { y0: 6, listH: 12, scrollStart: 0 };
+  private auditOpen = false;
+  private auditFiles: SessionAuditFile[] = [];
+  private auditSelected = 0;
+  private auditConfirmPath?: string;
+  private lastAuditBox: OverlayBoxGeometry = { y0: 5, listH: 12, scrollStart: 0 };
   private manualApprovals = new Map<string, ManualApprovalEntry>();
   private seenLoopKeys = new Set<string>();
   private watchedCompletedTurnIds = new Set<string>();
@@ -435,6 +461,8 @@ export class ThrydApp {
     this.onSwitchBackend = options.onSwitchBackend;
     this.onOpenNativeCli = options.onOpenNativeCli;
     this.onQuit = options.onQuit;
+    this.currentVersion = options.currentVersion ?? "0.1.0";
+    this.updateCheckFn = options.updateCheckFn ?? checkForUpdates;
     this.fixedNowMs = options.nowMs;
     const initCwd = options.initialSession?.cwd ?? ".";
     this.workspaceFiles = options.workspaceFiles ?? scanWorkspaceFiles(initCwd);
@@ -944,6 +972,38 @@ export class ThrydApp {
     // Optional overlay / drawer rendering inside body
     if (this.drawer) {
       this.renderDrawer(buf, headerRows, bodyHeight, width);
+    } else if (this.globalSearchOpen) {
+      const sourceCount = this.availableSessions.filter((s) => Boolean(s.filePath)).length;
+      this.lastGlobalSearchBox = renderGlobalSearchOverlay(
+        buf,
+        headerRows,
+        bodyHeight,
+        width,
+        this.theme,
+        this.glyphs,
+        {
+          query: this.globalSearchQuery,
+          hits: this.globalSearchHits,
+          selected: this.globalSearchSelected,
+          sourceCount,
+        },
+      );
+    } else if (this.auditOpen) {
+      this.auditFiles = buildSessionAudit(session);
+      this.lastAuditBox = renderAuditOverlay(
+        buf,
+        headerRows,
+        bodyHeight,
+        width,
+        this.theme,
+        this.glyphs,
+        {
+          files: this.auditFiles,
+          selected: this.auditSelected,
+          confirmRevertPath: this.auditConfirmPath,
+          readOnly: this.readOnly,
+        },
+      );
     } else if (this.prefsOpen) {
       this.renderPreferences(buf, headerRows, bodyHeight, width);
     } else if (this.insightsOpen) {
@@ -1366,6 +1426,11 @@ export class ThrydApp {
           },
         },
         {
+          label: "Global search (all local sessions)",
+          hint: "Alt+G",
+          run: () => this.openGlobalSearch(),
+        },
+        {
           label: "Manage custom ★ highlights",
           hint: "Alt+L",
           run: () => {
@@ -1409,6 +1474,11 @@ export class ThrydApp {
           run: () => this.copyPrDescription(),
         },
         {
+          label: "Session Net Audit (files & per-file undo)",
+          hint: "r",
+          run: () => this.openAudit(),
+        },
+        {
           label: "Turn net Git diff",
           hint: "d",
           run: () => this.openTurnDiffDrawer(),
@@ -1434,6 +1504,11 @@ export class ThrydApp {
           run: () => {
             this.marksOpen = true;
           },
+        },
+        {
+          label: "Check for updates (npm)",
+          hint: ":update",
+          run: () => this.checkUpdatesNow(),
         },
         ...(!this.readOnly
           ? [
@@ -1570,6 +1645,9 @@ export class ThrydApp {
     this.quickfixOpen = false;
     this.marksOpen = false;
     this.undoConfirm = null;
+    this.globalSearchOpen = false;
+    this.auditOpen = false;
+    this.auditConfirmPath = undefined;
     if (id === "sessions") {
       this.activeMenu = null;
       this.journeyOpen = false;
@@ -2099,11 +2177,22 @@ export class ThrydApp {
 
   private getNavigableTopMenus(): TopMenuId[] {
     return this.readOnly
-      ? ["sessions", "journey", "insights", "highlights", "commands", "tools", "view", "help"]
+      ? [
+          "sessions",
+          "journey",
+          "insights",
+          "search",
+          "highlights",
+          "commands",
+          "tools",
+          "view",
+          "help",
+        ]
       : [
           "sessions",
           "journey",
           "insights",
+          "search",
           "highlights",
           "commands",
           "mode",
@@ -2126,6 +2215,10 @@ export class ThrydApp {
     this.highlightsOpen = false;
     this.highlightForm = null;
     this.helpOpen = false;
+    if (this.mode === "SEARCH") {
+      this.mode = "NORMAL";
+      this.searchBuffer = "";
+    }
     this.openTopMenu(nextId);
   }
 
@@ -2147,6 +2240,9 @@ export class ThrydApp {
     this.activeMenu = null;
     this.insightsOpen = false;
     this.prefsOpen = false;
+    this.globalSearchOpen = false;
+    this.auditOpen = false;
+    this.auditConfirmPath = undefined;
     this.drawer = null;
     this.quickfixOpen = false;
     this.marksOpen = false;
@@ -2305,7 +2401,7 @@ export class ThrydApp {
       });
       const turnTag = ` Turn #${m.turnIndex + 1} `;
       buf.writeText(x0 + 3, r1, turnTag, {
-        fg: isSel ? this.theme.selectionFg : this.theme.muted,
+        fg: isSel ? this.theme.selectedFg : this.theme.muted,
         bg: rowBg,
         bold: isSel,
       });
@@ -2321,7 +2417,7 @@ export class ThrydApp {
         titleX,
         r1,
         m.title,
-        { fg: isSel ? this.theme.selectionFg : this.theme.fg, bg: rowBg, bold: true },
+        { fg: isSel ? this.theme.selectedFg : this.theme.fg, bg: rowBg, bold: true },
         Math.max(8, x0 + innerW - 2 - titleX),
       );
 
@@ -2334,7 +2430,14 @@ export class ThrydApp {
           x0 + 5,
           r2,
           subText,
-          { fg: m.annotation ? this.theme.menuSearch : this.theme.muted, bg: rowBg },
+          {
+            fg: m.annotation
+              ? this.theme.menuSearch
+              : isSel
+                ? this.theme.selectedMutedFg
+                : this.theme.muted,
+            bg: rowBg,
+          },
           innerW - 7,
         );
       }
@@ -2355,7 +2458,7 @@ export class ThrydApp {
             x0 + 5,
             r3,
             parts.join("   │   "),
-            { fg: this.theme.border, bg: rowBg },
+            { fg: isSel ? this.theme.selectedMutedFg : this.theme.border, bg: rowBg },
             innerW - 7,
           );
         }
@@ -2494,6 +2597,9 @@ export class ThrydApp {
     this.activeMenu = null;
     this.journeyOpen = false;
     this.prefsOpen = false;
+    this.globalSearchOpen = false;
+    this.auditOpen = false;
+    this.auditConfirmPath = undefined;
     this.highlightsOpen = false;
     this.helpOpen = false;
     this.marksOpen = false;
@@ -2508,6 +2614,9 @@ export class ThrydApp {
     this.activeMenu = null;
     this.journeyOpen = false;
     this.insightsOpen = false;
+    this.globalSearchOpen = false;
+    this.auditOpen = false;
+    this.auditConfirmPath = undefined;
     this.highlightsOpen = false;
     this.helpOpen = false;
     this.marksOpen = false;
@@ -2516,6 +2625,246 @@ export class ThrydApp {
     this.drawer = null;
     this.prefsOpen = true;
     this.prefsSelected = 0;
+  }
+
+  private openGlobalSearch(initialQuery = ""): void {
+    this.activeMenu = null;
+    this.journeyOpen = false;
+    this.insightsOpen = false;
+    this.prefsOpen = false;
+    this.auditOpen = false;
+    this.auditConfirmPath = undefined;
+    this.highlightsOpen = false;
+    this.helpOpen = false;
+    this.marksOpen = false;
+    this.picker = null;
+    this.quickfixOpen = false;
+    this.drawer = null;
+    this.globalSearchOpen = true;
+    this.globalSearchQuery = initialQuery;
+    this.globalSearchSelected = 0;
+    this.refreshGlobalSearchHits();
+  }
+
+  private refreshGlobalSearchHits(): void {
+    const sources = this.availableSessions
+      .filter((s) => Boolean(s.filePath))
+      .map((s) => ({
+        sessionID: s.sessionID,
+        title: s.title,
+        backend: (s.backend === "claude" ||
+        s.backend === "pi" ||
+        s.backend === "opencode" ||
+        s.backend === "agy"
+          ? s.backend
+          : "claude") as BackendName,
+        path: s.filePath!,
+        updatedAt: s.updatedAt,
+      }));
+    this.globalSearchHits = searchSessionFiles(sources, this.globalSearchQuery);
+    this.globalSearchSelected = Math.max(
+      0,
+      Math.min(this.globalSearchSelected, Math.max(0, this.globalSearchHits.length - 1)),
+    );
+  }
+
+  private openGlobalSearchHit(hit: GlobalSearchHit): void {
+    const query = this.globalSearchQuery;
+    const match = this.availableSessions.find(
+      (s) => s.sessionID === hit.sessionID && s.filePath === hit.path,
+    ) ?? {
+      sessionID: hit.sessionID,
+      title: hit.sessionTitle,
+      cwd: this.getSession().cwd,
+      backend: hit.backend,
+      filePath: hit.path,
+      updatedAt: hit.updatedAt,
+    };
+    this.globalSearchOpen = false;
+    if (this.onSwitchSession) {
+      void this.onSwitchSession(match).then((sess) => {
+        if (sess) {
+          this.loadSession(sess);
+          if (query.trim()) {
+            this.runSearch(query, false);
+          }
+          this.statusToast = `Opened [${hit.backend}] ${hit.sessionTitle} (line ${hit.lineNumber})`;
+          this.renderIfMounted();
+        }
+      });
+    } else {
+      this.statusToast = `Match in [${hit.backend}] ${hit.sessionTitle} (line ${hit.lineNumber})`;
+    }
+  }
+
+  private handleGlobalSearchKey(ev: KeyEvent): void {
+    if (ev.key === "escape") {
+      this.globalSearchOpen = false;
+      return;
+    }
+    if (ev.key === "down") {
+      this.globalSearchSelected = Math.min(
+        Math.max(0, this.globalSearchHits.length - 1),
+        this.globalSearchSelected + 1,
+      );
+      return;
+    }
+    if (ev.key === "up") {
+      this.globalSearchSelected = Math.max(0, this.globalSearchSelected - 1);
+      return;
+    }
+    if (ev.key === "enter") {
+      const hit = this.globalSearchHits[this.globalSearchSelected];
+      if (hit) this.openGlobalSearchHit(hit);
+      return;
+    }
+    if (ev.key === "backspace") {
+      this.globalSearchQuery = this.globalSearchQuery.slice(0, -1);
+      this.globalSearchSelected = 0;
+      this.refreshGlobalSearchHits();
+      return;
+    }
+    if (ev.paste !== undefined) {
+      this.globalSearchQuery += ev.paste.replace(/\r?\n/g, " ");
+      this.globalSearchSelected = 0;
+      this.refreshGlobalSearchHits();
+      return;
+    }
+    if (!ev.ctrl && !ev.alt && ev.key.length === 1) {
+      this.globalSearchQuery += ev.key;
+      this.globalSearchSelected = 0;
+      this.refreshGlobalSearchHits();
+    }
+  }
+
+  private openAudit(): void {
+    this.activeMenu = null;
+    this.journeyOpen = false;
+    this.insightsOpen = false;
+    this.prefsOpen = false;
+    this.globalSearchOpen = false;
+    this.highlightsOpen = false;
+    this.helpOpen = false;
+    this.marksOpen = false;
+    this.picker = null;
+    this.quickfixOpen = false;
+    this.drawer = null;
+    this.auditConfirmPath = undefined;
+    this.auditFiles = buildSessionAudit(this.getSession());
+    this.auditOpen = true;
+    this.auditSelected = 0;
+  }
+
+  private handleAuditKey(ev: KeyEvent): void {
+    if (this.auditConfirmPath) {
+      const targetPath = this.auditConfirmPath;
+      if (ev.key === "y") {
+        this.auditConfirmPath = undefined;
+        const entry = this.auditFiles.find((f) => f.filePath === targetPath);
+        if (!entry?.beforeTree || !entry?.afterTree) {
+          this.statusToast = `No git snapshot available to revert ${targetPath}`;
+          return;
+        }
+        const cwd = this.getSession().cwd || process.cwd();
+        void revertSingleFileDiff(cwd, entry.beforeTree, entry.afterTree, entry.filePath).then(
+          (res) => {
+            this.statusToast = res.ok
+              ? `✓ Reverted ${entry.filePath} cleanly`
+              : `Conflict: ${res.conflictMessage ?? "later edits touched same lines"}`;
+            this.renderIfMounted();
+          },
+        );
+        return;
+      }
+      if (ev.key === "n" || ev.key === "escape") {
+        this.auditConfirmPath = undefined;
+      }
+      return;
+    }
+    if (ev.key === "escape" || ev.key === "q") {
+      this.auditOpen = false;
+      return;
+    }
+    if (ev.key === "down" || ev.key === "j") {
+      this.auditSelected = Math.min(
+        Math.max(0, this.auditFiles.length - 1),
+        this.auditSelected + 1,
+      );
+      return;
+    }
+    if (ev.key === "up" || ev.key === "k") {
+      this.auditSelected = Math.max(0, this.auditSelected - 1);
+      return;
+    }
+    const sel = this.auditFiles[this.auditSelected];
+    if (!sel) return;
+    if (ev.key === "enter" || ev.key === "p" || ev.key === "v") {
+      this.auditOpen = false;
+      this.openFilePeek(sel.filePath);
+      return;
+    }
+    if (ev.key === "o") {
+      this.openInEditor(resolve(this.getSession().cwd || process.cwd(), sel.filePath));
+      return;
+    }
+    if (ev.key === "d") {
+      if (sel.beforeTree && sel.afterTree) {
+        const cwd = this.getSession().cwd || process.cwd();
+        void getPerFileTreeDiff(cwd, sel.beforeTree, sel.afterTree, sel.filePath).then((diff) => {
+          this.auditOpen = false;
+          if (!diff.trim()) {
+            this.statusToast = `No git diff for ${sel.filePath}`;
+          } else {
+            const lines: StyledLine[] = diff.split(/\r?\n/).map((line) => ({
+              text: line,
+              fg: line.startsWith("+")
+                ? this.theme.diffAdd
+                : line.startsWith("-")
+                  ? this.theme.diffDel
+                  : line.startsWith("@@")
+                    ? this.theme.diffHunk
+                    : this.theme.fg,
+            }));
+            this.drawer = {
+              title: `Net Diff: ${sel.filePath} (q/Esc to close)`,
+              lines,
+              scroll: 0,
+              filePath: sel.filePath,
+            };
+          }
+          this.renderIfMounted();
+        });
+      } else {
+        this.auditOpen = false;
+        this.openFilePeek(sel.filePath);
+        this.statusToast = `Previewing ${sel.filePath} (git net diff available on live git turns)`;
+      }
+      return;
+    }
+    if (ev.key === "u") {
+      if (this.readOnly) {
+        this.statusToast = "Per-file undo requires a live session";
+        return;
+      }
+      if (!sel.beforeTree || !sel.afterTree) {
+        this.statusToast = `No git snapshot recorded for ${sel.filePath}`;
+        return;
+      }
+      this.auditConfirmPath = sel.filePath;
+    }
+  }
+
+  private checkUpdatesNow(): void {
+    this.statusToast = `Checking npm registry for updates (current: v${this.currentVersion})...`;
+    void this.updateCheckFn(this.currentVersion).then((res) => {
+      this.statusToast =
+        res.status === "update-available"
+          ? `⬆ ${res.message}`
+          : res.status === "up-to-date"
+            ? `✓ ${res.message}`
+            : `⚠ ${res.message}`;
+      this.renderIfMounted();
+    });
   }
 
   private renderPreferences(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
@@ -2604,13 +2953,19 @@ export class ThrydApp {
         x0 + 20,
         y,
         cat.label,
-        { fg: this.theme.fg, bg: rowBg, bold: true },
+        { fg: isSel ? this.theme.selectedFg : this.theme.fg, bg: rowBg, bold: true },
         Math.max(10, innerW - 22),
       );
       y++;
 
       if (y < listTop + listH) {
-        buf.writeText(x0 + 6, y, cat.description, { fg: this.theme.muted, bg: rowBg }, innerW - 8);
+        buf.writeText(
+          x0 + 6,
+          y,
+          cat.description,
+          { fg: isSel ? this.theme.selectedMutedFg : this.theme.muted, bg: rowBg },
+          innerW - 8,
+        );
         y++;
       }
       if (y < listTop + listH) {
@@ -2618,7 +2973,7 @@ export class ThrydApp {
           x0 + 6,
           y,
           `Matches: ${cat.examples}`,
-          { fg: this.theme.muted, bg: rowBg, dim: true },
+          { fg: isSel ? this.theme.selectedMutedFg : this.theme.muted, bg: rowBg, dim: !isSel },
           innerW - 8,
         );
         y++;
@@ -2840,7 +3195,7 @@ export class ThrydApp {
         x0 + 4 + badge.length + 3,
         y,
         ins.title,
-        { fg: this.theme.fg, bg: rowBg, bold: isSel },
+        { fg: isSel ? this.theme.selectedFg : this.theme.fg, bg: rowBg, bold: isSel },
         Math.max(8, innerW - badge.length - 9),
       );
       y++;
@@ -2850,7 +3205,7 @@ export class ThrydApp {
           x0 + 4,
           y,
           `Observed: ${ins.evidence}`,
-          { fg: this.theme.muted, bg: rowBg },
+          { fg: isSel ? this.theme.selectedMutedFg : this.theme.muted, bg: rowBg },
           innerW - 6,
         );
         y++;
@@ -2860,7 +3215,7 @@ export class ThrydApp {
           x0 + 4,
           y,
           `Next time: ${ins.recommendation}`,
-          { fg: this.theme.fg, bg: rowBg },
+          { fg: isSel ? this.theme.selectedFg : this.theme.fg, bg: rowBg },
           innerW - 6,
         );
         y++;
@@ -3534,7 +3889,11 @@ export class ThrydApp {
       return;
     }
 
-    // Universal Ctrl+F opens Search from NORMAL or INSERT mode
+    // Universal Ctrl+Shift+F opens Global Search across all local CLI sessions; Ctrl+F searches current session
+    if (ev.ctrl && ev.shift && ev.key.toLowerCase() === "f" && !this.highlightForm) {
+      this.openGlobalSearch();
+      return;
+    }
     if (ev.ctrl && ev.key === "f" && !this.highlightForm) {
       this.activeMenu = null;
       this.highlightsOpen = false;
@@ -3547,6 +3906,10 @@ export class ThrydApp {
     // Global Alt+menu shortcuts work from both NORMAL and INSERT modes
     if (ev.alt && !ev.ctrl) {
       const k = ev.key.toLowerCase();
+      if (k === "g") {
+        this.openGlobalSearch();
+        return;
+      }
       if (k === "s") {
         this.openTopMenu("sessions");
         return;
@@ -3743,6 +4106,14 @@ export class ThrydApp {
     }
 
     // Overlays
+    if (this.globalSearchOpen) {
+      this.handleGlobalSearchKey(ev);
+      return;
+    }
+    if (this.auditOpen) {
+      this.handleAuditKey(ev);
+      return;
+    }
     if (this.prefsOpen) {
       this.handlePreferencesKey(ev);
       return;
@@ -3812,6 +4183,14 @@ export class ThrydApp {
   private handleMouse(ev: KeyEvent): void {
     const m = ev.mouse!;
     if (m.button === "wheelUp") {
+      if (this.globalSearchOpen) {
+        this.globalSearchSelected = Math.max(0, this.globalSearchSelected - 1);
+        return;
+      }
+      if (this.auditOpen) {
+        this.auditSelected = Math.max(0, this.auditSelected - 1);
+        return;
+      }
       if (this.prefsOpen) {
         this.prefsSelected = Math.max(0, this.prefsSelected - 1);
         return;
@@ -3838,6 +4217,20 @@ export class ThrydApp {
       return;
     }
     if (m.button === "wheelDown") {
+      if (this.globalSearchOpen) {
+        this.globalSearchSelected = Math.min(
+          Math.max(0, this.globalSearchHits.length - 1),
+          this.globalSearchSelected + 1,
+        );
+        return;
+      }
+      if (this.auditOpen) {
+        this.auditSelected = Math.min(
+          Math.max(0, this.auditFiles.length - 1),
+          this.auditSelected + 1,
+        );
+        return;
+      }
       if (this.prefsOpen) {
         this.prefsSelected = Math.min(PERMISSION_CATEGORIES.length - 1, this.prefsSelected + 1);
         return;
@@ -3996,6 +4389,36 @@ export class ThrydApp {
                 this.renderIfMounted();
               }
             });
+          }
+        }
+        return;
+      }
+      // Click inside Global Search opens clicked match
+      if (this.globalSearchOpen) {
+        const gb = this.lastGlobalSearchBox;
+        if (m.y >= gb.y0 && m.y < gb.y0 + gb.listH) {
+          const idx = gb.scrollStart + Math.floor((m.y - gb.y0) / 2);
+          const hit = this.globalSearchHits[idx];
+          if (hit) {
+            this.globalSearchSelected = idx;
+            this.openGlobalSearchHit(hit);
+          }
+        }
+        return;
+      }
+      // Click inside Session Net Audit selects file (clicking again Quick-Peeks it)
+      if (this.auditOpen) {
+        const ab = this.lastAuditBox;
+        if (m.y >= ab.y0 && m.y < ab.y0 + ab.listH) {
+          const idx = ab.scrollStart + Math.floor((m.y - ab.y0) / 2);
+          const entry = this.auditFiles[idx];
+          if (entry) {
+            if (idx === this.auditSelected) {
+              this.auditOpen = false;
+              this.openFilePeek(entry.filePath);
+            } else {
+              this.auditSelected = idx;
+            }
           }
         }
         return;
@@ -4660,6 +5083,14 @@ export class ThrydApp {
       this.searchBuffer = "";
       return;
     }
+    if (this.searchBuffer.length === 0 && ev.key === "left") {
+      this.cycleTopMenu("search", -1);
+      return;
+    }
+    if (this.searchBuffer.length === 0 && ev.key === "right") {
+      this.cycleTopMenu("search", 1);
+      return;
+    }
     if (ev.key === "backspace") {
       this.searchBuffer = this.searchBuffer.slice(0, -1);
       return;
@@ -4940,6 +5371,9 @@ export class ThrydApp {
         break;
       case "p":
         this.openFilePeek();
+        break;
+      case "r":
+        this.openAudit();
         break;
       case "u":
         this.promptUndoTurn();
@@ -5616,6 +6050,17 @@ export class ThrydApp {
         break;
       case "peek":
         this.openFilePeek(arg || undefined);
+        break;
+      case "audit":
+        this.openAudit();
+        break;
+      case "gsearch":
+      case "globalsearch":
+        this.openGlobalSearch(arg);
+        break;
+      case "update":
+      case "check-update":
+        this.checkUpdatesNow();
         break;
       case "handoff":
         this.triggerContextHandoff();

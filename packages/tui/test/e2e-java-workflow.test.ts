@@ -903,15 +903,19 @@ bell = true
     const syncedJourney = app.renderToBuffer(110, 24).toPlainText();
     expect(syncedJourney).toContain("◆ Turn #2");
 
-    // Arrow-key navigation across the entire top menu bar: Journey -> Insights -> Highlights -> Commands -> back to Journey!
+    // Arrow-key navigation across the entire top menu bar: Journey -> Insights -> Search -> Highlights -> Commands -> back to Journey!
     typeKeys(app, "\x1b[C");
     expect(app.renderToBuffer(110, 24).toPlainText()).toContain("SESSION INSIGHTS");
+    typeKeys(app, "\x1b[C");
+    expect(app.getMode()).toBe("SEARCH");
     typeKeys(app, "\x1b[C");
     expect(app.renderToBuffer(110, 24).toPlainText()).toContain("★ Watchlist Highlights");
     typeKeys(app, "\x1b[C");
     expect(app.renderToBuffer(110, 24).toPlainText()).toContain("claude Commands");
     typeKeys(app, "\x1b[D");
     expect(app.renderToBuffer(110, 24).toPlainText()).toContain("★ Watchlist Highlights");
+    typeKeys(app, "\x1b[D");
+    expect(app.getMode()).toBe("SEARCH");
     typeKeys(app, "\x1b[D");
     expect(app.renderToBuffer(110, 24).toPlainText()).toContain("SESSION INSIGHTS");
     typeKeys(app, "\x1b[D");

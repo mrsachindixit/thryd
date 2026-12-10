@@ -56,15 +56,13 @@ export class AgyBridge extends EventEmitter {
       args.push(...this.options.extraArgs);
     }
 
-    // Keep windowsHide: false with piped stdio on Windows so agy.exe inherits the parent
-    // terminal's console instead of detaching (CREATE_NO_WINDOW causes agy's internal child
-    // helpers to allocate a brief visible desktop console window on Windows).
+    // Resolve agy.exe directly (no cmd.exe wrapper) and hide any child console window on Windows.
     const resolved = resolveExecutable(bin);
     this.proc = spawn(resolved.command, [...resolved.prefixArgs, ...args], {
       cwd: this.options.cwd,
       stdio: ["pipe", "pipe", "pipe"],
       shell: false,
-      windowsHide: false,
+      windowsHide: true,
     });
 
     const rl = createInterface({ input: this.proc.stdout, crlfDelay: Number.POSITIVE_INFINITY });
