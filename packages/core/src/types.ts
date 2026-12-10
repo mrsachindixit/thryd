@@ -70,6 +70,7 @@ export type AgentEvent =
       costUSD?: number;
       durationMs: number;
       status?: "done" | "error" | "interrupted";
+      timestamp?: string;
     }
   | {
       type: "Error";

@@ -142,6 +142,7 @@ export function parseClaudeRecord(raw: unknown, state: ClaudeParserState): Agent
           usage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
           durationMs: 0,
           status: "interrupted",
+          timestamp: asString(obj.timestamp) || undefined,
         });
       }
       return events;
@@ -260,6 +261,7 @@ export function parseClaudeRecord(raw: unknown, state: ClaudeParserState): Agent
               usage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
               durationMs: 0,
               status: "interrupted",
+              timestamp: asString(obj.timestamp) || undefined,
             });
           }
         }
@@ -379,6 +381,7 @@ export function parseClaudeRecord(raw: unknown, state: ClaudeParserState): Agent
             usage,
             durationMs: 0,
             status: "done",
+            timestamp: asString(obj.timestamp) || undefined,
           });
         }
       }
@@ -416,6 +419,7 @@ export function parseClaudeRecord(raw: unknown, state: ClaudeParserState): Agent
       costUSD: typeof obj.total_cost_usd === "number" ? obj.total_cost_usd : undefined,
       durationMs: typeof obj.duration_ms === "number" ? obj.duration_ms : 0,
       status: isError ? "error" : "done",
+      timestamp: asString(obj.timestamp) || undefined,
     });
     return events;
   }

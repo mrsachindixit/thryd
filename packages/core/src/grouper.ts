@@ -242,7 +242,7 @@ export class TurnGrouper {
     switch (event.type) {
       case "SessionStarted": {
         this.session.sessionID = event.sessionID || this.session.sessionID;
-        this.session.backend = event.backend;
+        this.session.backend = event.backend || this.session.backend;
         this.session.model = event.model || this.session.model;
         this.session.cwd = event.cwd || this.session.cwd;
         break;
@@ -411,7 +411,14 @@ export class TurnGrouper {
           turn.costUSD = event.costUSD;
         }
         turn.durationMs = event.durationMs;
-        turn.endedAt = turn.endedAt ?? new Date().toISOString();
+        if (event.timestamp) {
+          turn.endedAt = event.timestamp;
+        } else if (!turn.endedAt && event.durationMs > 0 && turn.startedAt) {
+          const startMs = Date.parse(turn.startedAt);
+          if (Number.isFinite(startMs)) {
+            turn.endedAt = new Date(startMs + event.durationMs).toISOString();
+          }
+        }
         turn.status = event.status ?? (turn.errorMessage ? "error" : "done");
         turn.pendingPermission = undefined;
         turn.pendingPermissions = undefined;

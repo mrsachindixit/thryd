@@ -393,8 +393,10 @@ export class ThrydApp {
   private insightsOpen = false;
   private insightsSelected = 0;
   private lastInsights: SessionInsightsReport | null = null;
+  private lastInsightsBox = { y0: 5, listH: 12, scrollStart: 0 };
   private prefsOpen = false;
   private prefsSelected = 0;
+  private lastPrefsBox = { y0: 5, listH: 12, scrollStart: 0 };
   private manualApprovals = new Map<string, ManualApprovalEntry>();
   private seenLoopKeys = new Set<string>();
   private watchedCompletedTurnIds = new Set<string>();
@@ -1564,6 +1566,10 @@ export class ThrydApp {
   }
 
   private openTopMenu(id: TopMenuId): void {
+    this.drawer = null;
+    this.quickfixOpen = false;
+    this.marksOpen = false;
+    this.undoConfirm = null;
     if (id === "sessions") {
       this.activeMenu = null;
       this.journeyOpen = false;
@@ -2139,6 +2145,11 @@ export class ThrydApp {
 
   private openJourney(): void {
     this.activeMenu = null;
+    this.insightsOpen = false;
+    this.prefsOpen = false;
+    this.drawer = null;
+    this.quickfixOpen = false;
+    this.marksOpen = false;
     this.highlightsOpen = false;
     this.picker = null;
     this.helpOpen = false;
@@ -2451,9 +2462,14 @@ export class ThrydApp {
       this.copyPrDescription(journey);
       return;
     }
-    if (ev.key === "v" && sel && sel.filesTouched.length > 0) {
-      this.journeyOpen = false;
-      this.openFilePeek(sel.filesTouched[0]);
+    if (ev.key === "v") {
+      const peekTarget = sel?.filesTouched[0] ?? journey?.filesModified[0];
+      if (peekTarget) {
+        this.journeyOpen = false;
+        this.openFilePeek(peekTarget);
+      } else {
+        this.statusToast = "No modified or read file found in this session";
+      }
       return;
     }
     if (ev.key === "i") {
@@ -2531,7 +2547,7 @@ export class ThrydApp {
       buf.writeText(
         x0 + 1,
         actionsY,
-        " [Enter / Space / ←→] Cycle (Ask / Auto-Allow / Block)   [r] Reset defaults   [o] Edit raw config.toml   [Esc] Back",
+        " [Enter/Space/Click] Cycle (Ask/Allow/Block)  [r] Reset  [o] Raw config.toml  [Esc] Back",
         { fg: this.theme.muted, bg: this.theme.statusBg },
         innerW - 2,
       );
@@ -2559,6 +2575,7 @@ export class ThrydApp {
         Math.max(0, PERMISSION_CATEGORIES.length - maxVisible),
       ),
     );
+    this.lastPrefsBox = { y0: listTop, listH, scrollStart };
 
     let y = listTop;
     for (let i = scrollStart; i < PERMISSION_CATEGORIES.length && y < listTop + listH; i++) {
@@ -2791,6 +2808,7 @@ export class ThrydApp {
         Math.max(0, report.insights.length - maxVisible),
       ),
     );
+    this.lastInsightsBox = { y0: listTop, listH, scrollStart };
 
     let y = listTop;
     for (let i = scrollStart; i < report.insights.length && y < listTop + listH; i++) {
@@ -3034,6 +3052,16 @@ export class ThrydApp {
       if (!filePath) {
         const touched = getTurnTouchedFiles(turn);
         filePath = touched[0];
+      }
+    }
+    // If focused turn only ran commands (no Read/Edit), fall back to most recently touched file in session
+    if (!filePath) {
+      for (let i = session.turns.length - 1; i >= 0; i--) {
+        const touched = getTurnTouchedFiles(session.turns[i]!);
+        if (touched.length > 0) {
+          filePath = touched[0];
+          break;
+        }
       }
     }
 
@@ -3459,7 +3487,10 @@ export class ThrydApp {
 
   /** Handle a single parsed KeyEvent. Public for deterministic unit tests. */
   handleKey(ev: KeyEvent): void {
-    this.statusToast = "";
+    // Preserve status toast set by mouse-press when the matching mouse-release arrives immediately after
+    if (!(ev.mouse?.release && !this.mouseDrag)) {
+      this.statusToast = "";
+    }
 
     // Mouse support
     if (ev.mouse) {
@@ -3781,6 +3812,14 @@ export class ThrydApp {
   private handleMouse(ev: KeyEvent): void {
     const m = ev.mouse!;
     if (m.button === "wheelUp") {
+      if (this.prefsOpen) {
+        this.prefsSelected = Math.max(0, this.prefsSelected - 1);
+        return;
+      }
+      if (this.insightsOpen) {
+        this.insightsSelected = Math.max(0, this.insightsSelected - 1);
+        return;
+      }
       if (this.journeyOpen) {
         this.journeySelected = Math.max(0, this.journeySelected - 1);
         return;
@@ -3799,6 +3838,15 @@ export class ThrydApp {
       return;
     }
     if (m.button === "wheelDown") {
+      if (this.prefsOpen) {
+        this.prefsSelected = Math.min(PERMISSION_CATEGORIES.length - 1, this.prefsSelected + 1);
+        return;
+      }
+      if (this.insightsOpen) {
+        const len = this.lastInsights?.insights.length ?? 0;
+        this.insightsSelected = Math.min(Math.max(0, len - 1), this.insightsSelected + 1);
+        return;
+      }
       if (this.journeyOpen) {
         const len = this.lastJourney?.milestones.length ?? 0;
         this.journeySelected = Math.min(Math.max(0, len - 1), this.journeySelected + 1);
@@ -3950,6 +3998,58 @@ export class ThrydApp {
             });
           }
         }
+        return;
+      }
+      // Click inside Preferences view selects & cycles the clicked permission category
+      if (this.prefsOpen) {
+        const pb = this.lastPrefsBox;
+        if (m.y >= pb.y0 && m.y < pb.y0 + pb.listH) {
+          const idx = pb.scrollStart + Math.floor((m.y - pb.y0) / 3);
+          const cat = PERMISSION_CATEGORIES[idx];
+          if (cat) {
+            this.prefsSelected = idx;
+            const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
+            const next = cyclePermissionAction(cur, 1);
+            this.config.permissions = setPermissionCategoryAction(
+              this.config.permissions,
+              cat.id,
+              next,
+            );
+            let saved = false;
+            try {
+              saveConfig(this.config, this.configPath);
+              saved = true;
+            } catch {
+              // read-only config dir
+            }
+            const label = next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me";
+            this.statusToast = saved
+              ? `${cat.label} -> ${label} (saved)`
+              : `${cat.label} -> ${label} (session only — could not write config.toml)`;
+          }
+        }
+        return;
+      }
+      // Click inside Session Insights selects finding (clicking again jumps to turn)
+      if (this.insightsOpen) {
+        const ib = this.lastInsightsBox;
+        const items = this.lastInsights?.insights ?? [];
+        if (m.y >= ib.y0 && m.y < ib.y0 + ib.listH) {
+          const idx = ib.scrollStart + Math.floor((m.y - ib.y0) / 4);
+          if (idx >= 0 && idx < items.length) {
+            const clicked = items[idx]!;
+            if (idx === this.insightsSelected && clicked.turnIndices.length > 0) {
+              this.insightsOpen = false;
+              this.jumpFromJourney(clicked.turnIndices[0]!);
+            } else {
+              this.insightsSelected = idx;
+            }
+          }
+        }
+        return;
+      }
+      // Consume clicks inside open Drawer (Quick-Peek / Diff / Step) so they never bleed into background chat
+      if (this.drawer) {
         return;
       }
       // Click inside dedicated Design Journey view jumps straight to that milestone turn

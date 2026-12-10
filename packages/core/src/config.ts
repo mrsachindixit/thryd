@@ -37,6 +37,7 @@ export type PermissionAction = "allow" | "deny" | "ask";
 export interface PermissionPolicyRule {
   name: string;
   action: PermissionAction;
+  category?: string;
   match_tool?: string;
   pattern: string;
 }
@@ -200,14 +201,24 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
           const rawAct = typeof p.action === "string" ? p.action.toLowerCase() : "ask";
           const action: PermissionAction =
             rawAct === "allow" || rawAct === "deny" || rawAct === "ask" ? rawAct : "ask";
+          const category =
+            typeof p.category === "string" && p.category.trim().length > 0
+              ? p.category.trim().toLowerCase()
+              : undefined;
           return {
-            name: typeof p.name === "string" ? p.name : `${action} rule`,
+            name:
+              typeof p.name === "string" && p.name.trim().length > 0
+                ? p.name
+                : category
+                  ? `pref:${category}`
+                  : `${action} rule`,
             action,
+            category,
             match_tool: typeof p.match_tool === "string" ? p.match_tool : undefined,
             pattern: typeof p.pattern === "string" ? p.pattern : "",
           };
         })
-        .filter((p) => p.pattern.length > 0)
+        .filter((p) => p.pattern.length > 0 || Boolean(p.category))
     : DEFAULT_CONFIG.permissions;
 
   const redactPatterns = Array.isArray(redactRaw.patterns)
@@ -307,9 +318,10 @@ export function serializeConfigToml(config: ThrydConfig): string {
   for (const p of config.permissions) {
     lines.push("[[permissions]]");
     lines.push(`name = "${escapeTomlString(p.name)}"`);
+    if (p.category) lines.push(`category = "${escapeTomlString(p.category)}"`);
     lines.push(`action = "${escapeTomlString(p.action)}"`);
     if (p.match_tool) lines.push(`match_tool = "${escapeTomlString(p.match_tool)}"`);
-    lines.push(`pattern = "${escapeTomlString(p.pattern)}"`);
+    if (p.pattern) lines.push(`pattern = "${escapeTomlString(p.pattern)}"`);
     lines.push("");
   }
 

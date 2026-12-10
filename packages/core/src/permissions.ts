@@ -129,7 +129,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
 const PREF_PREFIX = "pref:";
 
 export function isCategoryPrefRule(rule: PermissionPolicyRule): boolean {
-  return rule.name.startsWith(PREF_PREFIX);
+  return Boolean(rule.category) || rule.name.startsWith(PREF_PREFIX);
 }
 
 /** Check whether a tool+input matches built-in destructive or sensitive safety patterns. */
@@ -157,7 +157,9 @@ export function getPermissionCategoryAction(
   categoryId: string,
 ): PermissionAction {
   const tag = `${PREF_PREFIX}${categoryId}`;
-  const found = rules.find((r) => r.name === tag || r.name.startsWith(`${tag}:`));
+  const found = rules.find(
+    (r) => r.category === categoryId || r.name === tag || r.name.startsWith(`${tag}:`),
+  );
   if (found) return found.action;
   const def = PERMISSION_CATEGORIES.find((c) => c.id === categoryId);
   return def?.defaultAction ?? "ask";
@@ -184,7 +186,9 @@ export function setPermissionCategoryAction(
   action: PermissionAction,
 ): PermissionPolicyRule[] {
   const tag = `${PREF_PREFIX}${categoryId}`;
-  const kept = rules.filter((r) => r.name !== tag && !r.name.startsWith(`${tag}:`));
+  const kept = rules.filter(
+    (r) => r.category !== categoryId && r.name !== tag && !r.name.startsWith(`${tag}:`),
+  );
   const def = PERMISSION_CATEGORIES.find((c) => c.id === categoryId);
   if (!def) return kept;
 
@@ -194,6 +198,7 @@ export function setPermissionCategoryAction(
 
   const generated: PermissionPolicyRule[] = def.rules.map((r, idx) => ({
     name: def.rules.length === 1 ? tag : `${tag}:${idx + 1}`,
+    category: categoryId,
     action,
     match_tool: r.match_tool,
     pattern: r.pattern,
@@ -264,17 +269,39 @@ export function evaluatePermissionPolicy(
   const isShell = SHELL_TOOL_RE.test(tool);
   const hasChaining = isShell && containsShellMetacharacters(target);
 
-  // Build effective rule list: user rules + implicit default `ask` guards for unconfigured sensitive/destructive
-  const effectiveRules: PermissionPolicyRule[] = [...rules];
+  // Build effective rule list: expand any shorthand `category = "..."` rules, then append
+  // implicit default `ask` guards for unconfigured sensitive/destructive categories
+  const effectiveRules: PermissionPolicyRule[] = [];
+  for (const r of rules) {
+    if (r.category && !r.pattern) {
+      const def = PERMISSION_CATEGORIES.find((c) => c.id === r.category);
+      if (def) {
+        for (const sub of def.rules) {
+          effectiveRules.push({
+            name: r.name,
+            category: r.category,
+            action: r.action,
+            match_tool: sub.match_tool,
+            pattern: sub.pattern,
+          });
+        }
+      }
+    } else {
+      effectiveRules.push(r);
+    }
+  }
   for (const guardId of ["destructive", "sensitive"] as const) {
     const tag = `${PREF_PREFIX}${guardId}`;
-    const configured = rules.some((r) => r.name === tag || r.name.startsWith(`${tag}:`));
+    const configured = rules.some(
+      (r) => r.category === guardId || r.name === tag || r.name.startsWith(`${tag}:`),
+    );
     if (!configured) {
       const def = PERMISSION_CATEGORIES.find((c) => c.id === guardId);
       if (def) {
         for (const r of def.rules) {
           effectiveRules.push({
             name: `${tag}:default`,
+            category: guardId,
             action: "ask",
             match_tool: r.match_tool,
             pattern: r.pattern,
