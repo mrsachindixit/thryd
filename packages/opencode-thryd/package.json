@@ -1,6 +1,6 @@
 {
   "name": "opencode-thryd",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Native OpenCode plugin adding thryd conversation-thread grouping, watchlist pins, deep search, quickfix, and Markdown/HTML export",
   "license": "MIT",
   "author": "mrsachindixit",

@@ -280,7 +280,7 @@ flowchart LR
 | Guide | What's inside |
 | --- | --- |
 | [Deep-Dive Guide](./docs/GUIDE.md) | Before/after visuals, modal & git-undo flowcharts, watchlist recipes (`auto_expand`, `]h`/`[h`), per-CLI deep dive & troubleshooting |
-| [Release Notes](./CHANGELOG.md) | Version-by-version highlights, new features, and upgrade notes (`v0.1.0` & upcoming `v0.2.0`) |
+| [Release Notes](./CHANGELOG.md) | Version-by-version highlights, new features, and upgrade notes (`v0.2.0` & `v0.1.0`) |
 | [Architecture](./ARCHITECTURE.md) | Tech stack decisions, dependency boundaries, wire protocols, zero-dependency `ScreenBuffer` design |
 | [Contributing & Hygiene](./CONTRIBUTING.md) | Package boundaries, adding new adapters, `.local/` private scratchpad, pre-commit privacy guard |
 | [Security & Privacy Policy](./SECURITY.md) | Zero-credential, zero-telemetry guarantees and vulnerability reporting |

@@ -474,7 +474,7 @@ export class ThrydApp {
     this.onSwitchBackend = options.onSwitchBackend;
     this.onOpenNativeCli = options.onOpenNativeCli;
     this.onQuit = options.onQuit;
-    this.currentVersion = options.currentVersion ?? "0.1.0";
+    this.currentVersion = options.currentVersion ?? "0.2.0";
     this.updateCheckFn = options.updateCheckFn ?? checkForUpdates;
     this.fixedNowMs = options.nowMs;
     const initCwd = options.initialSession?.cwd ?? ".";

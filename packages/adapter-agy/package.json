@@ -1,6 +1,6 @@
 {
   "name": "@thryd/adapter-agy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Antigravity CLI (agy) stream-json bridge, transcript parser, and session discovery adapter for thryd",
   "license": "MIT",
   "author": "mrsachindixit",

@@ -1,6 +1,6 @@
 {
   "name": "@thryd/adapter-opencode",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "OpenCode JSON/SSE bridge, event parser, and session discovery adapter for thryd",
   "license": "MIT",
   "author": "mrsachindixit",

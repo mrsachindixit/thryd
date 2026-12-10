@@ -23,7 +23,7 @@ import { type LiveBackendHandle, ThrydApp } from "@thryd/tui";
 import { getDemoTranscript } from "./demo-fixtures.js";
 
 declare const __THRYD_VERSION__: string | undefined;
-const THRYD_VERSION = typeof __THRYD_VERSION__ === "string" ? __THRYD_VERSION__ : "0.1.0";
+const THRYD_VERSION = typeof __THRYD_VERSION__ === "string" ? __THRYD_VERSION__ : "0.2.0";
 
 export interface ParsedCliArgs {
   help: boolean;

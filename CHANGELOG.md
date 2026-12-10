@@ -4,7 +4,7 @@ All notable user-facing changes to **`thryd`** (`thryd-cli`, `pi-thryd`, `openco
 
 ---
 
-## [Unreleased] — v0.2.0
+## [0.2.0] — 2026-12-10
 
 ### Added
 - **Session Insights, Loop Alerts & Model-Tier Coach (Top Bar `Insights` / `Alt+I` / `:insights`):** Dedicated local-only, zero-token post-session retro view showing your active model & detected tier (`light` / `standard` / `heavy`), live `⚠` loop alerts and per-turn token outlier badges (`⚠ 48k tok`), repetitive manual approval analysis, mid-session pivot/prompting insights, **zero-maintenance model-tier & task-scoping suggestions** (lighter models for small clean tasks, Plan mode or stronger models for broad struggles), **positive reinforcement praise** (`✓ GREAT`) for cleanly paced sessions, and 1-key **`[a]`** actions to save exact safe permission or highlight rules straight to `config.toml`.

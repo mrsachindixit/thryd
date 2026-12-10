@@ -1,6 +1,6 @@
 {
   "name": "@thryd/adapter-pi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pi Coding Agent RPC bridge, transcript parser, and session discovery adapter for thryd",
   "license": "MIT",
   "author": "mrsachindixit",

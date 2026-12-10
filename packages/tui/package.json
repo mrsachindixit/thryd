@@ -1,6 +1,6 @@
 {
   "name": "@thryd/tui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency differential character-cell TUI renderer and modal Vim controller for thryd",
   "license": "MIT",
   "author": "mrsachindixit",
