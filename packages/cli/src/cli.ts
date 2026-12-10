@@ -98,7 +98,11 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       result.view = argv[++i]!;
     } else if (arg === "--watch" || arg === "-w") {
       const next = argv[i + 1];
-      if (next && !next.startsWith("-")) {
+      if (
+        next &&
+        !next.startsWith("-") &&
+        (next.includes("/") || next.includes("\\") || next.endsWith(".jsonl") || existsSync(next))
+      ) {
         result.watch = next;
         i++;
       } else {
@@ -508,12 +512,15 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       return 1;
     }
 
+    // Stat BEFORE reading so lines appended mid-read are caught on the next refresh
+    const initStat = statSync(targetPath);
+    let lastSize = initStat.size;
+    let lastMtime = initStat.mtimeMs;
     const initialRaw = readFileSync(targetPath, "utf8");
     const initialSession = parseTranscriptAuto(initialRaw, targetBackend);
-    let lastSize = statSync(targetPath).size;
-    let lastMtime = statSync(targetPath).mtimeMs;
     let fsWatcher: FSWatcher | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const app = new ThrydApp({
       initialSession,
@@ -526,6 +533,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       availableSessions,
       onQuit: () => {
         if (pollTimer) clearInterval(pollTimer);
+        if (debounceTimer) clearTimeout(debounceTimer);
         fsWatcher?.close();
       },
     });
@@ -541,18 +549,44 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         const updatedSession = parseTranscriptAuto(updatedRaw, targetBackend);
         app.updateWatchedSession(updatedSession);
       } catch {
-        // Ignore partial write mid-flush; next tick/event will catch it cleanly
+        // Ignore partial write mid-flush or transient Windows EPERM; next tick catches it cleanly
       }
     };
 
+    const scheduleRefresh = (): void => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(refreshWatch, 150);
+    };
+
     try {
-      fsWatcher = watch(targetPath, { persistent: false }, () => refreshWatch());
+      fsWatcher = watch(targetPath, { persistent: false }, () => scheduleRefresh());
+      fsWatcher.on("error", () => {
+        // Prevent uncaught EPERM/ENOENT on Windows file rename/rotation; polling fallback keeps going
+        try {
+          fsWatcher?.close();
+        } catch {
+          // ignore
+        }
+        fsWatcher = null;
+      });
     } catch {
       // Fall back to polling only if fs.watch is unavailable on the filesystem
     }
     pollTimer = setInterval(refreshWatch, 500);
     app.start();
     return 0;
+  }
+
+  // Batch export flags require --demo or --view (never silently launch live TUI)
+  if (
+    (args.exportPath || args.exportJourneyPath || args.exportPrPath) &&
+    !args.demo &&
+    !args.view
+  ) {
+    process.stderr.write(
+      "thryd: --export / --export-journey / --export-pr require --view <session.jsonl> or --demo.\n",
+    );
+    return 1;
   }
 
   // Built-in zero-token demo, offline viewer, or batch exporter
@@ -591,7 +625,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       if (args.exportPrPath) {
         const journey = buildDesignJourney(session, {}, config.journey.pivot_keywords);
         const prMd = buildPrDescription(session, journey, {
-          redact: args.redact,
+          redact: true,
           projectRoot: cwd,
           redactPatterns: config.redact.patterns,
         });

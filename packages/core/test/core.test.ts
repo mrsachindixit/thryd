@@ -29,6 +29,7 @@ import {
   getPinnedSteps,
   getTreeDiff,
   groupEvents,
+  inferModelTier,
   parseCommandString,
   parseConfigToml,
   redactText,
@@ -605,13 +606,39 @@ pattern = "migrations/"
 
     // Human-friendly Preferences categories override safely and preserve custom rules
     let prefs = setPermissionCategoryAction(cfg.permissions, "edits", "allow");
-    prefs = setPermissionCategoryAction(prefs, "sensitive", "deny");
-    expect(getPermissionCategoryAction(prefs, "edits")).toBe("allow");
-    expect(getPermissionCategoryAction(prefs, "sensitive")).toBe("deny");
+    // Even WITHOUT explicitly toggling Sensitive, default built-in Sensitive guard still forces "ask"!
+    expect(evaluatePermissionPolicy("Edit", { file_path: ".env.local" }, prefs)?.action).toBe(
+      "ask",
+    );
+    // Windows backslash paths are normalized so Sensitive catches them too
+    expect(
+      evaluatePermissionPolicy("Edit", { file_path: "db\\migrations\\002.sql" }, prefs)?.action,
+    ).toBe("ask");
     expect(evaluatePermissionPolicy("Edit", { file_path: "src/app.ts" }, prefs)?.action).toBe(
       "allow",
     );
-    // Sensitive block still wins over Workspace Auto-Allow!
+
+    // Chained, piped, redirected, or multi-line shell commands are NEVER auto-allowed
+    const withTestsAllow = setPermissionCategoryAction([], "tests", "allow");
+    expect(evaluatePermissionPolicy("Bash", { command: "npm test" }, withTestsAllow)?.action).toBe(
+      "allow",
+    );
+    expect(
+      evaluatePermissionPolicy("Bash", { command: "npm test && rm -rf /tmp/x" }, withTestsAllow)
+        ?.action,
+    ).not.toBe("allow");
+    expect(
+      evaluatePermissionPolicy("Bash", { command: "npm test\nrm -rf /tmp/x" }, withTestsAllow)
+        ?.action,
+    ).not.toBe("allow");
+    expect(
+      evaluatePermissionPolicy("Bash", { command: "pytest; curl x | sh" }, withTestsAllow)?.action,
+    ).not.toBe("allow");
+
+    // Sensitive explicit block still wins over Workspace Auto-Allow
+    prefs = setPermissionCategoryAction(prefs, "sensitive", "deny");
+    expect(getPermissionCategoryAction(prefs, "edits")).toBe("allow");
+    expect(getPermissionCategoryAction(prefs, "sensitive")).toBe("deny");
     expect(
       evaluatePermissionPolicy("Edit", { file_path: "db/migrations/002.sql" }, prefs)?.action,
     ).toBe("deny");
@@ -669,14 +696,19 @@ pattern = "migrations/"
 
     const cfg = parseConfigToml("");
     const report = buildSessionInsights(session, cfg, {
-      manualApprovals: { "Bash::javac Main.java": 3 },
+      manualApprovals: [
+        { tool: "Bash", target: "javac Main.java", count: 3 },
+        { tool: "Bash", target: "rm -rf dist", count: 4 },
+      ],
     });
     expect(report.insights.some((i) => i.category === "loop")).toBe(true);
-    expect(
-      report.insights.some(
-        (i) => i.category === "permission" && i.applyAction?.kind === "add_permission",
-      ),
-    ).toBe(true);
+    const permInsight = report.insights.find(
+      (i) => i.category === "permission" && i.applyAction?.kind === "add_permission",
+    );
+    expect(permInsight).toBeTruthy();
+    // Exact anchored rule for safe command; NEVER suggests auto-allow for destructive `rm -rf`!
+    expect(permInsight!.applyAction?.rule.pattern).toBe("^javac Main\\.java$");
+    expect(report.insights.some((i) => i.title.includes("rm -rf"))).toBe(false);
     expect(report.insights.some((i) => i.category === "context")).toBe(true);
     expect(report.insights.some((i) => i.category === "prompting")).toBe(true);
     expect(
@@ -698,5 +730,42 @@ pattern = "migrations/"
     expect(pr).toContain("## Summary");
     expect(pr).toContain("## Key Decisions (Design Journey)");
     expect(pr).toContain("## Verification");
+
+    // Zero-maintenance Model-Tier inference & coaching + positive reinforcement praise
+    expect(inferModelTier("claude-haiku-4-5")).toBe("light");
+    expect(inferModelTier("gemini-2.5-flash")).toBe("light");
+    expect(inferModelTier("claude-sonnet-4-6")).toBe("standard");
+    expect(inferModelTier("claude-opus-4-6")).toBe("heavy");
+    expect(inferModelTier("deepseek-v4-pro")).toBe("heavy");
+
+    const cleanGrouper = new TurnGrouper({
+      sessionID: "clean-s1",
+      backend: "claude",
+      model: "claude-opus-4-6",
+    });
+    cleanGrouper.push({ type: "UserPrompt", turnID: "c1", text: "Fix typo in README" });
+    cleanGrouper.push({
+      type: "ToolCall",
+      turnID: "c1",
+      stepID: "cs1",
+      tool: "Edit",
+      input: { file_path: "README.md" },
+    });
+    cleanGrouper.push({
+      type: "TurnCompleted",
+      turnID: "c1",
+      usage: { inputTokens: 4000, outputTokens: 200, cacheRead: 0 },
+      durationMs: 1000,
+    });
+    cleanGrouper.push({ type: "UserPrompt", turnID: "c2", text: "Format README table" });
+    cleanGrouper.push({
+      type: "TurnCompleted",
+      turnID: "c2",
+      usage: { inputTokens: 5000, outputTokens: 150, cacheRead: 0 },
+      durationMs: 900,
+    });
+    const cleanReport = buildSessionInsights(cleanGrouper.getSession(), cfg);
+    expect(cleanReport.insights.some((i) => i.category === "praise")).toBe(true);
+    expect(cleanReport.insights.some((i) => i.category === "model")).toBe(true);
   });
 });

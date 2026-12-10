@@ -135,7 +135,11 @@ describe("thryd CLI", () => {
   it("parses --watch and exports --export-pr Markdown cleanly", async () => {
     expect(parseCliArgs(["--watch"]).watch).toBe(true);
     expect(parseCliArgs(["-w", "session.jsonl"]).watch).toBe("session.jsonl");
+    const watchNoPath = parseCliArgs(["-w", "fix-bug"]);
+    expect(watchNoPath.watch).toBe(true);
+    expect(watchNoPath.prompt).toBe("fix-bug");
     expect(await runCli(["--watch", "nonexistent-thryd-watch-file.jsonl"])).toBe(1);
+    expect(await runCli(["--export-pr", "pr.md"])).toBe(1);
 
     const dir = mkdtempSync(join(tmpdir(), "thryd-cli-pr-"));
     try {

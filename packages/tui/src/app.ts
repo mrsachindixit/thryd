@@ -1,5 +1,15 @@
 import { execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -10,6 +20,7 @@ import {
   type GitBranchInfo,
   type HighlightRule,
   type JourneyKind,
+  type ManualApprovalEntry,
   PERMISSION_CATEGORIES,
   type QuickfixEntry,
   type SearchHit,
@@ -51,6 +62,7 @@ import {
   loadConfig,
   loadState,
   parseCommandString,
+  parseConfigToml,
   resetPermissionCategories,
   resolveExecutable,
   revertTurnDiff,
@@ -380,8 +392,10 @@ export class ThrydApp {
   private lastInsights: SessionInsightsReport | null = null;
   private prefsOpen = false;
   private prefsSelected = 0;
-  private manualApprovals: Record<string, number> = {};
+  private manualApprovals = new Map<string, ManualApprovalEntry>();
   private seenLoopKeys = new Set<string>();
+  private watchedCompletedTurnIds = new Set<string>();
+  private handoffInFlight = false;
   private activeMenu: ActiveDropdownMenu | null = null;
   private menuBarHitboxes: Array<{ id: TopMenuId; x0: number; x1: number }> = [];
   private sessionAllowedTools = new Set<string>();
@@ -650,7 +664,7 @@ export class ThrydApp {
       // Run lightweight deterministic loop & context-spike check (zero tokens)
       const loops = detectSessionLoops(session);
       for (const alert of loops) {
-        const key = `${alert.kind}:${alert.target ?? ""}:${alert.turnIndices.length}`;
+        const key = `${alert.kind}:${alert.target ?? ""}`;
         if (!this.seenLoopKeys.has(key)) {
           this.seenLoopKeys.add(key);
           this.statusToast = `⚠ ${alert.summary} (Alt+I: Insights)`;
@@ -2581,34 +2595,48 @@ export class ThrydApp {
       const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
       const next = cyclePermissionAction(cur, 1);
       this.config.permissions = setPermissionCategoryAction(this.config.permissions, cat.id, next);
+      let saved = false;
       try {
         saveConfig(this.config, this.configPath);
+        saved = true;
       } catch {
-        // ignore read-only config dir
+        // read-only config dir
       }
-      this.statusToast = `${cat.label} -> ${next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me"} (saved)`;
+      const label = next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me";
+      this.statusToast = saved
+        ? `${cat.label} -> ${label} (saved)`
+        : `${cat.label} -> ${label} (session only — could not write config.toml)`;
       return;
     }
     if (cat && (ev.key === "left" || ev.key === "h")) {
       const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
       const next = cyclePermissionAction(cur, -1);
       this.config.permissions = setPermissionCategoryAction(this.config.permissions, cat.id, next);
+      let saved = false;
       try {
         saveConfig(this.config, this.configPath);
+        saved = true;
       } catch {
-        // ignore read-only config dir
+        // read-only config dir
       }
-      this.statusToast = `${cat.label} -> ${next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me"} (saved)`;
+      const label = next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me";
+      this.statusToast = saved
+        ? `${cat.label} -> ${label} (saved)`
+        : `${cat.label} -> ${label} (session only — could not write config.toml)`;
       return;
     }
     if (ev.key === "r") {
       this.config.permissions = resetPermissionCategories(this.config.permissions);
+      let saved = false;
       try {
         saveConfig(this.config, this.configPath);
+        saved = true;
       } catch {
-        // ignore read-only config dir
+        // read-only config dir
       }
-      this.statusToast = "Reset permission categories to defaults (custom regex rules preserved)";
+      this.statusToast = saved
+        ? "Reset permission categories to defaults (custom regex rules preserved)"
+        : "Reset categories in memory (could not write config.toml)";
       return;
     }
     if (ev.key === "o") {
@@ -2619,16 +2647,24 @@ export class ThrydApp {
         // ignore
       }
       this.openInEditor(cfgPath);
-      this.config = loadConfig(cfgPath);
-      applyHighlights(this.getSession(), this.config.highlights);
-      this.statusToast = `Reloaded preferences from ${cfgPath}`;
+      try {
+        if (existsSync(cfgPath)) {
+          const parsed = parseConfigToml(readFileSync(cfgPath, "utf8"));
+          this.config = parsed;
+          applyHighlights(this.getSession(), this.config.highlights);
+          this.statusToast = `Reloaded preferences from ${cfgPath}`;
+        }
+      } catch (err) {
+        // Never silently fall back to defaults and risk overwriting the user's custom rules!
+        this.statusToast = `⚠ Invalid TOML in config.toml (${err instanceof Error ? err.message : "parse error"}) — kept previous config`;
+      }
     }
   }
 
   private renderInsights(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
     const session = this.getSession();
     const report = buildSessionInsights(session, this.config, {
-      manualApprovals: this.manualApprovals,
+      manualApprovals: Array.from(this.manualApprovals.values()),
       pivotKeywords: this.config.journey.pivot_keywords,
     });
     this.lastInsights = report;
@@ -2664,7 +2700,7 @@ export class ThrydApp {
       buf.writeText(
         x0 + 1,
         actionsY,
-        " [Enter] Jump to turn   [a] Apply rule to config.toml   [y] Copy Markdown   [j] Design Journey   [Esc] Back",
+        " [Enter] Jump to turn   [a] Apply rule to config.toml   [y] Copy Markdown   [J] Design Journey   [Esc] Back",
         { fg: this.theme.muted, bg: this.theme.statusBg },
         innerW - 2,
       );
@@ -2713,12 +2749,17 @@ export class ThrydApp {
       const isSel = i === this.insightsSelected;
       const rowBg = isSel ? this.theme.selectedBg : undefined;
       const sevFg =
-        ins.severity === "high"
-          ? this.theme.error
-          : ins.severity === "medium"
-            ? this.theme.warning
-            : this.theme.accent;
-      const badge = `${ins.severity.toUpperCase()}·${ins.category.toUpperCase()}`;
+        ins.category === "praise"
+          ? this.theme.success
+          : ins.severity === "high"
+            ? this.theme.error
+            : ins.severity === "medium"
+              ? this.theme.warning
+              : this.theme.accent;
+      const badge =
+        ins.category === "praise"
+          ? "✓ GREAT"
+          : `${ins.severity.toUpperCase()}·${ins.category.toUpperCase()}`;
 
       if (isSel) {
         for (let r = 0; r < cardHeight && y + r < listTop + listH; r++) {
@@ -2806,22 +2847,45 @@ export class ThrydApp {
     if (ev.key === "a" && sel?.applyAction) {
       const action = sel.applyAction;
       if (action.kind === "add_permission") {
-        this.config.permissions.push(action.rule);
+        const dup = this.config.permissions.some(
+          (p) =>
+            p.action === action.rule.action &&
+            (p.match_tool ?? "") === (action.rule.match_tool ?? "") &&
+            p.pattern === action.rule.pattern,
+        );
+        if (!dup) {
+          this.config.permissions.push({ ...action.rule });
+        }
+        let saved = false;
         try {
           saveConfig(this.config, this.configPath);
+          saved = true;
         } catch {
           // ignore read-only config dir
         }
-        this.statusToast = `✓ Saved [[permissions]] rule "${action.rule.name}" to config.toml`;
+        this.statusToast = saved
+          ? `✓ Saved [[permissions]] rule "${action.rule.name}" to config.toml`
+          : `✓ Applied "${action.rule.name}" in memory (could not write config.toml)`;
       } else if (action.kind === "add_highlight") {
-        this.config.highlights.push(action.rule);
+        const dup = this.config.highlights.some(
+          (h) =>
+            (h.match_tool ?? "") === (action.rule.match_tool ?? "") &&
+            h.pattern === action.rule.pattern,
+        );
+        if (!dup) {
+          this.config.highlights.push({ ...action.rule });
+        }
         applyHighlights(this.getSession(), this.config.highlights);
+        let saved = false;
         try {
           saveConfig(this.config, this.configPath);
+          saved = true;
         } catch {
           // ignore read-only config dir
         }
-        this.statusToast = `✓ Saved ★ highlight "${action.rule.name}" to config.toml`;
+        this.statusToast = saved
+          ? `✓ Saved ★ highlight "${action.rule.name}" to config.toml`
+          : `✓ Applied ★ highlight "${action.rule.name}" in memory (could not write config.toml)`;
       }
       return;
     }
@@ -2833,29 +2897,43 @@ export class ThrydApp {
   }
 
   private triggerContextHandoff(journeyOverride?: DesignJourney): void {
+    if (this.handoffInFlight) return;
     const session = this.getSession();
     const annotations = this.state.annotationsBySession[session.sessionID] ?? {};
     const journey =
       journeyOverride ??
       buildDesignJourney(session, annotations, this.config.journey.pivot_keywords);
-    const brief = buildContextHandoffPrompt(session, journey, { redact: false });
+    const brief = buildContextHandoffPrompt(session, journey, {
+      redact: true,
+      projectRoot: session.cwd,
+      redactPatterns: this.config.redact.patterns,
+    });
     copyToClipboard(brief);
     this.journeyOpen = false;
 
     if (!this.readOnly && this.onNewSession) {
-      void Promise.resolve(this.onNewSession()).then((fresh) => {
-        if (fresh) {
-          this.loadSession(fresh);
-          this.inputBuffer = brief;
-          this.inputCursor = brief.length;
-          this.mode = "INSERT";
-          this.statusToast =
-            "✓ Started fresh session with Context Handoff brief (copied to clipboard — review & press Enter)";
+      this.handoffInFlight = true;
+      void Promise.resolve(this.onNewSession())
+        .then((fresh) => {
+          if (fresh) {
+            this.loadSession(fresh);
+            this.inputBuffer = brief;
+            this.inputCursor = brief.length;
+            this.mode = "INSERT";
+            this.statusToast =
+              "✓ Started fresh session with redacted Context Handoff brief (copied to clipboard)";
+            this.renderIfMounted();
+          }
+        })
+        .catch((err) => {
+          this.statusToast = `Handoff failed (brief still copied to clipboard): ${err instanceof Error ? err.message : String(err)}`;
           this.renderIfMounted();
-        }
-      });
+        })
+        .finally(() => {
+          this.handoffInFlight = false;
+        });
     } else {
-      this.statusToast = `✓ Copied Context Handoff brief (${brief.length} chars) to clipboard`;
+      this.statusToast = `✓ Copied redacted Context Handoff brief (${brief.length} chars) to clipboard`;
     }
   }
 
@@ -2910,9 +2988,38 @@ export class ThrydApp {
     const fullPath = resolve(session.cwd || process.cwd(), filePath);
     let content = "";
     let sourceLabel = "disk";
+    let truncatedBytes = false;
+    let totalFileBytes = 0;
+    const MAX_PEEK_BYTES = 256 * 1024;
     if (existsSync(fullPath)) {
       try {
-        content = readFileSync(fullPath, "utf8");
+        const st = statSync(fullPath);
+        totalFileBytes = st.size;
+        const readBytes = Math.min(st.size, MAX_PEEK_BYTES);
+        truncatedBytes = st.size > MAX_PEEK_BYTES;
+        const fd = openSync(fullPath, "r");
+        try {
+          const buf = Buffer.alloc(readBytes);
+          const bytesRead = readSync(fd, buf, 0, readBytes, 0);
+          const slice = buf.subarray(0, bytesRead);
+          if (slice.includes(0)) {
+            this.drawer = {
+              title: `Peek: ${filePath} (binary · ${totalFileBytes.toLocaleString()} bytes)  [o] $EDITOR  [Esc] close`,
+              lines: [
+                {
+                  text: `Binary file detected (${totalFileBytes.toLocaleString()} bytes). Press [o] to open externally or [Esc] to close.`,
+                  fg: this.theme.warning,
+                },
+              ],
+              scroll: 0,
+              filePath,
+            };
+            return;
+          }
+          content = slice.toString("utf8");
+        } finally {
+          closeSync(fd);
+        }
       } catch (err) {
         this.statusToast = `Cannot read ${filePath}: ${err instanceof Error ? err.message : String(err)}`;
         return;
@@ -2944,7 +3051,12 @@ export class ThrydApp {
       text: `${String(i + 1).padStart(numW, " ")} │ ${line}`,
       fg: this.theme.fg,
     }));
-    if (rawLines.length > maxLines) {
+    if (truncatedBytes) {
+      styled.push({
+        text: `... (preview capped at 256 KB of ${(totalFileBytes / 1024).toFixed(0)} KB — press [o] to open full file in $EDITOR)`,
+        fg: this.theme.muted,
+      });
+    } else if (rawLines.length > maxLines) {
       styled.push({
         text: `... (${rawLines.length - maxLines} more lines — press [o] to open full file in $EDITOR)`,
         fg: this.theme.muted,
@@ -3429,8 +3541,13 @@ export class ThrydApp {
 
         if (ev.key === "y") {
           const target = extractPermissionTarget(perm.tool, perm.input);
-          const trackKey = `${perm.tool}::${target}`;
-          this.manualApprovals[trackKey] = (this.manualApprovals[trackKey] ?? 0) + 1;
+          const trackKey = JSON.stringify([perm.tool, target]);
+          const existing = this.manualApprovals.get(trackKey);
+          if (existing) {
+            existing.count++;
+          } else {
+            this.manualApprovals.set(trackKey, { tool: perm.tool, target, count: 1 });
+          }
           this.backend?.sendPermissionResponse?.({
             requestID: perm.requestID,
             allow: true,
@@ -5184,7 +5301,13 @@ export class ThrydApp {
     applyHighlights(target, this.config.highlights);
 
     for (const turn of target.turns) {
-      if (prevTurnIds.has(turn.id)) continue;
+      const isNewlySeen = !prevTurnIds.has(turn.id);
+      const justFinished = turn.status !== "running" && !this.watchedCompletedTurnIds.has(turn.id);
+      if (!isNewlySeen && !justFinished) continue;
+
+      if (turn.status !== "running") {
+        this.watchedCompletedTurnIds.add(turn.id);
+      }
       if (
         !this.keepOpen &&
         turn.status !== "running" &&
@@ -5195,14 +5318,14 @@ export class ThrydApp {
       } else if (shouldAutoExpandTurn(turn) && !this.manuallyCollapsedTurnIDs.has(turn.id)) {
         this.collapsedTurns.delete(turn.id);
       }
-      if (turn.steps.some((s) => s.highlights.some((h) => h.bell))) {
+      if (justFinished && turn.steps.some((s) => s.highlights.some((h) => h.bell))) {
         sendNotification(`thryd watch alert on Turn #${turn.index + 1}`);
       }
     }
 
     const loops = detectSessionLoops(target);
     for (const alert of loops) {
-      const key = `${alert.kind}:${alert.target ?? ""}:${alert.turnIndices.length}`;
+      const key = `${alert.kind}:${alert.target ?? ""}`;
       if (!this.seenLoopKeys.has(key)) {
         this.seenLoopKeys.add(key);
         this.statusToast = `⚠ ${alert.summary} (Alt+I: Insights)`;

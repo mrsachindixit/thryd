@@ -14,6 +14,16 @@ export interface PermissionCategoryDef {
   rules: ReadonlyArray<{ match_tool?: string; pattern: string }>;
 }
 
+const SHELL_TOOL_RE = /^(?:bash|run_command|shell|terminal|exec)$/i;
+
+/**
+ * Detect shell command chaining, subshells, redirections, or multi-line commands
+ * so a broad `allow` prefix (e.g. `^npm test`) can never auto-approve `npm test && rm -rf /`.
+ */
+export function containsShellMetacharacters(command: string): boolean {
+  return /[;&|`><\r\n]|\$\(/.test(command);
+}
+
 /**
  * High-level human-friendly permission categories for the Preferences view (`Alt+P` / `:prefs`).
  * Each category compiles directly to standard `[[permissions]]` rules (`pref:<id>`) in `config.toml`
@@ -23,42 +33,43 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
   {
     id: "readonly",
     label: "Read-only inspection",
-    description: "Reading files, searching code, and read-only git inspection",
-    examples: "Read, Glob, Grep, git status, git diff, git log",
+    description: "Reading non-sensitive files, searching code, and read-only git inspection",
+    examples: "Read, Glob, Grep, git status, git diff, git log (excludes secret files)",
     defaultAction: "ask",
     rules: [
       { match_tool: "^(Read|Glob|Grep|LS|List|Search|read_file)$", pattern: ".*" },
       {
-        match_tool: "Bash|run_command",
-        pattern: "^(git\\s+(status|diff|log|branch|show)|ls|dir|cat|head|tail|pwd|which|where)\\b",
+        match_tool: "^(Bash|run_command)$",
+        pattern:
+          "^(git\\s+(status|diff|show|branch(\\s+--list|\\s+-a|\\s+-v)?$|log(?![^\\n]*--output))|ls|dir|pwd|which|where)(\\s|$)",
       },
     ],
   },
   {
     id: "tests",
     label: "Local tests & linters",
-    description: "Running unit tests, typechecks, and code linters",
+    description: "Running unit tests, typechecks, and code linters (single command, no chaining)",
     examples: "npm test, pnpm test, vitest, pytest, go test, cargo test, tsc, biome",
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "Bash|run_command",
+        match_tool: "^(Bash|run_command)$",
         pattern:
-          "^(npm\\s+(test|run\\s+(test|lint|typecheck|check))|pnpm\\s+(test|run\\s+(test|lint|typecheck|check))|npx\\s+(vitest|jest|tsc|biome)|vitest|jest|pytest|go\\s+test|cargo\\s+(test|check|clippy)|eslint|biome\\s+check|tsc\\b)",
+          "^(npm\\s+(test|run\\s+(test|lint|typecheck|check))|pnpm\\s+(test|run\\s+(test|lint|typecheck|check))|npx\\s+(vitest|jest|tsc|biome)|vitest|jest|pytest|go\\s+test|cargo\\s+(test|check|clippy)|eslint|biome\\s+check|tsc)(\\s|$)",
       },
     ],
   },
   {
     id: "builds",
     label: "Builds & compilers",
-    description: "Compiling projects and running local build scripts",
+    description: "Compiling projects and running local build scripts (single command, no chaining)",
     examples: "npm run build, pnpm build, mvn, gradle, javac, cargo build, make",
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "Bash|run_command",
+        match_tool: "^(Bash|run_command)$",
         pattern:
-          "^(npm\\s+run\\s+build|pnpm\\s+(run\\s+)?build|yarn\\s+build|mvn\\b|gradle\\b|./gradlew|javac\\b|go\\s+build|cargo\\s+build|make\\b)",
+          "^(npm\\s+run\\s+build|pnpm\\s+(run\\s+)?build|yarn\\s+build|mvn|gradle|\\./gradlew|javac|go\\s+build|cargo\\s+build|make)(\\s|$)",
       },
     ],
   },
@@ -74,13 +85,14 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     id: "sensitive",
     label: "Sensitive files & secrets",
     description:
-      "Edits to migrations, auth, env files, or CI/CD workflows (overrides Workspace edits)",
-    examples: "migrations/, auth/, .env, schema.sql, .github/workflows/",
+      "Reads or edits to migrations, auth, .env, SSH/PEM keys, or CI workflows (always enforced)",
+    examples: "migrations/, auth/, .env, .ssh/, *.pem, .npmrc, credentials, .github/workflows/",
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "^(Edit|Write|MultiEdit|edit_file|write_file)$",
-        pattern: "(migrations/|auth/|schema\\.sql|\\.env|\\.github/workflows/|secrets?\\.)",
+        match_tool: "^(Read|Edit|Write|MultiEdit|read_file|edit_file|write_file|Bash|run_command)$",
+        pattern:
+          "(migrations/|auth/|schema\\.sql|(^|/)\\.env($|\\.)|\\.github/workflows/|\\.ssh/|id_rsa|id_ed25519|\\.pem\\b|\\.key\\b|\\.npmrc|credentials|secrets?\\.)",
       },
     ],
   },
@@ -89,13 +101,13 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     label: "Destructive & remote commands",
     description:
       "Force pushes, recursive deletes, hard resets, and DB drops (always checked first)",
-    examples: "rm -rf, git push --force, git reset --hard, DROP TABLE, chmod 777",
+    examples: "rm -rf/-fr, Remove-Item -Recurse, del /s, git push -f/--force, DROP TABLE",
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "Bash|run_command",
+        match_tool: "^(Bash|run_command)$",
         pattern:
-          "(rm\\s+-rf|git\\s+push\\s+.*--force|git\\s+reset\\s+--hard|DROP\\s+TABLE|TRUNCATE\\s+TABLE|chmod\\s+777|mkfs\\b)",
+          "(rm\\s+-(?:[a-z]*r[a-z]*f|[a-z]*f[a-z]*r|r\\s+-f|f\\s+-r)\\b|Remove-Item\\b.*-Recurse|\\bdel\\s+/[sqf]|git\\s+push\\b.*(\\s-f\\b|--force)|git\\s+reset\\s+--hard|git\\s+branch\\s+-D\\b|DROP\\s+TABLE|TRUNCATE\\s+TABLE|chmod\\s+777|mkfs\\b|curl\\b.*\\|\\s*(sh|bash))",
       },
     ],
   },
@@ -105,6 +117,25 @@ const PREF_PREFIX = "pref:";
 
 export function isCategoryPrefRule(rule: PermissionPolicyRule): boolean {
   return rule.name.startsWith(PREF_PREFIX);
+}
+
+/** Check whether a tool+input matches built-in destructive or sensitive safety patterns. */
+export function isHighRiskPermissionTarget(tool: string, input: unknown): boolean {
+  const target = extractPermissionTarget(tool, input);
+  if (SHELL_TOOL_RE.test(tool) && containsShellMetacharacters(target)) {
+    return true;
+  }
+  const guardCats = PERMISSION_CATEGORIES.filter(
+    (c) => c.id === "destructive" || c.id === "sensitive",
+  );
+  for (const cat of guardCats) {
+    for (const r of cat.rules) {
+      if (ruleMatches({ name: cat.id, action: "ask", ...r }, tool, target)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** Read the current action ("allow" | "ask" | "deny") for a human-friendly category. */
@@ -144,8 +175,6 @@ export function setPermissionCategoryAction(
   const def = PERMISSION_CATEGORIES.find((c) => c.id === categoryId);
   if (!def) return kept;
 
-  // For default "ask" on non-sensitive categories, we only need an explicit "ask" rule
-  // on sensitive/destructive categories (so they override a broader "allow" on Workspace edits!).
   if (action === "ask" && categoryId !== "sensitive" && categoryId !== "destructive") {
     return kept;
   }
@@ -166,7 +195,10 @@ export function resetPermissionCategories(
   return rules.filter((r) => !isCategoryPrefRule(r));
 }
 
-/** Extract a concise target string (command, file path, or serialized input) for permission matching. */
+/**
+ * Extract a concise, normalized target string (command, POSIX-normalized file path, or serialized input)
+ * for permission matching. Normalizing `\` -> `/` ensures Windows paths match sensitive-path rules reliably.
+ */
 export function extractPermissionTarget(tool: string, input: unknown): string {
   if (typeof input === "string") return input;
   if (input && typeof input === "object") {
@@ -177,10 +209,10 @@ export function extractPermissionTarget(tool: string, input: unknown): string {
     }
     const filePath = obj.file_path ?? obj.filePath ?? obj.path ?? obj.Path ?? obj.TargetFile;
     if (typeof filePath === "string" && filePath.trim().length > 0) {
-      return filePath.trim();
+      return filePath.trim().replace(/\\/g, "/");
     }
     try {
-      return JSON.stringify(obj);
+      return JSON.stringify(obj).replace(/\\\\/g, "/");
     } catch {
       return tool;
     }
@@ -200,8 +232,14 @@ function ruleMatches(rule: PermissionPolicyRule, tool: string, target: string): 
 
 /**
  * Evaluate declarative `[[permissions]]` policy rules deterministically.
- * Priority is safety-first: explicit `deny` always wins over `ask`, which wins over `allow`.
- * Returns `null` when no rule matches (fall back to interactive approval card).
+ *
+ * Safety invariants:
+ * 1. Priority: explicit `deny` > `ask` > `allow`.
+ * 2. Built-in `sensitive` and `destructive` categories ALWAYS act as implicit `ask` guards
+ *    unless explicitly overridden by the user — so enabling `Auto-Allow` on Workspace edits
+ *    or Read-only inspection can never silently bypass `.env`, `migrations/`, `.ssh/`, or `rm -rf`.
+ * 3. Shell commands containing chaining/redirection/newlines (`;`, `&`, `|`, `` ` ``, `$(`, `>`, `<`, `\n`)
+ *    are NEVER auto-allowed by an `allow` rule.
  */
 export function evaluatePermissionPolicy(
   tool: string,
@@ -210,9 +248,35 @@ export function evaluatePermissionPolicy(
 ): PermissionDecisionMatch | null {
   if (rules.length === 0) return null;
   const target = extractPermissionTarget(tool, input);
+  const isShell = SHELL_TOOL_RE.test(tool);
+  const hasChaining = isShell && containsShellMetacharacters(target);
+
+  // Build effective rule list: user rules + implicit default `ask` guards for unconfigured sensitive/destructive
+  const effectiveRules: PermissionPolicyRule[] = [...rules];
+  for (const guardId of ["destructive", "sensitive"] as const) {
+    const tag = `${PREF_PREFIX}${guardId}`;
+    const configured = rules.some((r) => r.name === tag || r.name.startsWith(`${tag}:`));
+    if (!configured) {
+      const def = PERMISSION_CATEGORIES.find((c) => c.id === guardId);
+      if (def) {
+        for (const r of def.rules) {
+          effectiveRules.push({
+            name: `${tag}:default`,
+            action: "ask",
+            match_tool: r.match_tool,
+            pattern: r.pattern,
+          });
+        }
+      }
+    }
+  }
 
   for (const priority of ["deny", "ask", "allow"] as const) {
-    for (const rule of rules) {
+    if (priority === "allow" && hasChaining) {
+      // Never auto-allow chained / multi-line / redirected shell commands
+      continue;
+    }
+    for (const rule of effectiveRules) {
       if (rule.action !== priority) continue;
       if (ruleMatches(rule, tool, target)) {
         return { action: rule.action, rule };

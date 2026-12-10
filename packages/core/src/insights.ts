@@ -1,4 +1,5 @@
 import type { HighlightRule, PermissionPolicyRule, ThrydConfig } from "./config.js";
+import { isHighRiskPermissionTarget } from "./permissions.js";
 import type { StepNode, ThreadSession, ThreadTurn } from "./types.js";
 
 export type LoopAlertKind = "edit-loop" | "command-retry" | "context-spike";
@@ -10,8 +11,37 @@ export interface LoopAlert {
   target?: string;
 }
 
-export type InsightCategory = "permission" | "loop" | "context" | "prompting" | "watchlist";
+export type InsightCategory =
+  | "permission"
+  | "loop"
+  | "context"
+  | "prompting"
+  | "watchlist"
+  | "model"
+  | "praise";
 export type InsightSeverity = "high" | "medium" | "tip";
+export type ModelTier = "light" | "standard" | "heavy";
+
+/**
+ * Infer a universal model capability/cost tier directly from any provider's model ID
+ * without maintaining a brittle hardcoded model catalog.
+ */
+export function inferModelTier(model: string): ModelTier {
+  if (!model) return "standard";
+  if (
+    /(?:^|[-_/\s.])(haiku|mini|flash|nano|lite|small|fast|instant)(?:$|[-_/\s.\d])/i.test(model)
+  ) {
+    return "light";
+  }
+  if (
+    /(?:^|[-_/\s.])(opus|pro|max|ultra|o1|o3|reasoner|r1|thinking|heavy|flagship)(?:$|[-_/\s.\d])/i.test(
+      model,
+    )
+  ) {
+    return "heavy";
+  }
+  return "standard";
+}
 
 export type InsightApplyAction =
   | { kind: "add_permission"; label: string; rule: PermissionPolicyRule }
@@ -39,9 +69,15 @@ export interface SessionInsightsReport {
   insights: SessionInsight[];
 }
 
+export interface ManualApprovalEntry {
+  tool: string;
+  target: string;
+  count: number;
+}
+
 export interface BuildInsightsOptions {
-  /** Map of `"Tool::commandOrPrefix"` -> count of manual approvals during this session. */
-  manualApprovals?: Record<string, number>;
+  /** Structured manual approval records (avoids string-delimiter splitting issues). */
+  manualApprovals?: Record<string, number> | readonly ManualApprovalEntry[];
   /** Pivot keywords from config for detecting mid-session steering/corrections. */
   pivotKeywords?: readonly string[];
 }
@@ -222,31 +258,52 @@ export function buildSessionInsights(
     }
   }
 
-  // 2. Permission fatigue recommendations (from live manual approvals OR recurring safe read-only bash commands)
-  const manualApprovals = opts.manualApprovals ?? {};
-  const existingPermPatterns = new Set(config.permissions.map((p) => p.pattern.toLowerCase()));
-  for (const [key, count] of Object.entries(manualApprovals)) {
-    if (count < 2) continue;
-    const [tool = "Bash", target = ""] = key.split("::");
-    const prefix = target ? normalizeCommandPrefix(target) : tool;
-    const pattern = `^${escapeRegexLiteral(prefix)}`;
-    if (existingPermPatterns.has(pattern.toLowerCase())) continue;
+  // 2. Permission fatigue recommendations (exact anchored command + anchored tool; NEVER for high-risk/chained commands)
+  const rawApprovals = opts.manualApprovals ?? [];
+  const approvalEntries: ManualApprovalEntry[] = Array.isArray(rawApprovals)
+    ? [...rawApprovals]
+    : Object.entries(rawApprovals).map(([key, count]) => {
+        const idx = key.indexOf("::");
+        return {
+          tool: idx === -1 ? key : key.slice(0, idx),
+          target: idx === -1 ? "" : key.slice(idx + 2),
+          count,
+        };
+      });
+  const existingPermKeys = new Set(
+    config.permissions.map(
+      (p) => `${p.action}|${(p.match_tool ?? "").toLowerCase()}|${p.pattern.toLowerCase()}`,
+    ),
+  );
+  for (const entry of approvalEntries) {
+    if (entry.count < 2 || !entry.target.trim()) continue;
+    const tool = entry.tool || "Bash";
+    const exactTarget = entry.target.trim();
+    // Never suggest an auto-allow rule for destructive, sensitive, or shell-chained commands
+    if (isHighRiskPermissionTarget(tool, { command: exactTarget, file_path: exactTarget })) {
+      continue;
+    }
+    const anchoredTool = `^${escapeRegexLiteral(tool)}$`;
+    const exactPattern = `^${escapeRegexLiteral(exactTarget)}$`;
+    const dedupKey = `allow|${anchoredTool.toLowerCase()}|${exactPattern.toLowerCase()}`;
+    if (existingPermKeys.has(dedupKey)) continue;
+    const shortLabel = exactTarget.length > 44 ? `${exactTarget.slice(0, 41)}...` : exactTarget;
     insights.push({
-      id: `perm-${tool}-${prefix}`,
+      id: `perm-${tool}-${exactTarget}`,
       category: "permission",
-      severity: count >= 3 ? "high" : "medium",
-      title: `Auto-allow "${prefix}" (${tool}) to skip ${count} manual approvals`,
-      evidence: `You manually approved ${tool} ("${prefix}") ${count} times during this session.`,
-      recommendation: `Add an allow policy rule for "${prefix}" to [[permissions]] in config.toml.`,
+      severity: entry.count >= 3 ? "high" : "medium",
+      title: `Auto-allow "${shortLabel}" (${tool}) to skip ${entry.count} manual approvals`,
+      evidence: `You manually approved exact ${tool} command "${shortLabel}" ${entry.count} times during this session.`,
+      recommendation: `Add an exact allow rule for "${shortLabel}" to [[permissions]] in config.toml.`,
       turnIndices: [],
       applyAction: {
         kind: "add_permission",
-        label: `Add [[permissions]] allow "${prefix}"`,
+        label: `Add exact [[permissions]] allow "${shortLabel}"`,
         rule: {
-          name: `Allow ${prefix}`,
+          name: `Allow ${shortLabel}`,
           action: "allow",
-          match_tool: tool,
-          pattern,
+          match_tool: anchoredTool,
+          pattern: exactPattern,
         },
       },
     });
@@ -376,6 +433,101 @@ export function buildSessionInsights(
       evidence: `${topFile} was read ${topCount} times across the session, indicating context eviction or fragmented edits.`,
       recommendation:
         "Batch related edits to the same file in one prompt or summarize its interface in your project instructions to cut repeated Read tokens.",
+      turnIndices: [],
+    });
+  }
+
+  // 7. Zero-maintenance Model-Tier & Task-Scoping Coach
+  const modelTier = inferModelTier(session.model);
+  const allModifiedFiles = new Set<string>();
+  let totalFailedSteps = 0;
+  let totalPromptWords = 0;
+  let megaTurn: { index: number; words: number; files: number } | null = null;
+
+  for (const turn of turns) {
+    const steps = flattenSteps(turn.steps);
+    const words = turn.prompt.trim() ? turn.prompt.trim().split(/\s+/).length : 0;
+    totalPromptWords += words;
+    const filesInTurn = new Set<string>();
+    let failedInTurn = 0;
+    for (const step of steps) {
+      if (step.isError) {
+        totalFailedSteps++;
+        failedInTurn++;
+      }
+      if (step.kind === "edit" || step.kind === "write") {
+        const fp = extractFilePath(step);
+        if (fp) {
+          allModifiedFiles.add(fp);
+          filesInTurn.add(fp);
+        }
+      }
+    }
+    if (!megaTurn && words >= 65 && filesInTurn.size >= 4 && failedInTurn > 0) {
+      megaTurn = { index: turn.index, words, files: filesInTurn.size };
+    }
+  }
+
+  const avgPromptWords = turns.length > 0 ? totalPromptWords / turns.length : 0;
+  if (
+    modelTier === "heavy" &&
+    turns.length >= 2 &&
+    allModifiedFiles.size <= 1 &&
+    totalFailedSteps === 0 &&
+    loopAlerts.length === 0 &&
+    avgPromptWords <= 25 &&
+    peakTurnInputTokens < 25_000
+  ) {
+    insights.push({
+      id: "model-tier-heavy-small",
+      category: "model",
+      severity: "tip",
+      title: `Heavyweight model (${session.model}) used for small single-file tasks`,
+      evidence: `${turns.length} turn(s), ${allModifiedFiles.size} file(s) modified, 0 errors.`,
+      recommendation:
+        "For quick, tightly scoped edits, try switching to a lighter/faster model (/model or --model) to save quota and speed up turns.",
+      turnIndices: [],
+    });
+  } else if (
+    modelTier === "light" &&
+    (loopAlerts.length > 0 || (allModifiedFiles.size >= 4 && totalFailedSteps >= 2))
+  ) {
+    insights.push({
+      id: "model-tier-light-broad",
+      category: "model",
+      severity: "medium",
+      title: `Lightweight model (${session.model}) struggled on broad multi-file scope`,
+      evidence: `Touched ${allModifiedFiles.size} file(s) with ${totalFailedSteps} failed step(s) and ${loopAlerts.length} loop alert(s).`,
+      recommendation:
+        "Break large changes into smaller stages with Plan mode (Mode▾ -> Plan) first, or step up to a stronger reasoning model for multi-file refactors.",
+      turnIndices: loopAlerts[0]?.turnIndices ?? [],
+    });
+  }
+
+  if (megaTurn) {
+    insights.push({
+      id: `prompt-mega-${megaTurn.index}`,
+      category: "prompting",
+      severity: "tip",
+      title: `Broad multi-file prompt on Turn #${megaTurn.index + 1} could be staged`,
+      evidence: `Turn #${megaTurn.index + 1} combined ${megaTurn.words} words touching ${megaTurn.files} files and hit errors.`,
+      recommendation:
+        "Break large tasks into small planned stages (Mode▾ -> Plan) before editing — smaller chunks cut retries and context bloat.",
+      turnIndices: [megaTurn.index],
+    });
+  }
+
+  // 8. Positive reinforcement when the developer's session hygiene is strong
+  const hasFriction = insights.some((i) => i.severity === "high" || i.severity === "medium");
+  if (turns.length >= 2 && loopAlerts.length === 0 && !hasFriction) {
+    insights.unshift({
+      id: "praise-clean-session",
+      category: "praise",
+      severity: "tip",
+      title: "Strong session discipline — cleanly scoped & efficient!",
+      evidence: `${turns.length} turn(s), ${allModifiedFiles.size} file(s) modified, 0 loops, healthy context (${Math.round(peakTurnInputTokens / 1000)}k peak input tok).`,
+      recommendation:
+        "Great pacing — press Alt+J (Design Journey) or :pr to capture your key decisions while everything is fresh.",
       turnIndices: [],
     });
   }

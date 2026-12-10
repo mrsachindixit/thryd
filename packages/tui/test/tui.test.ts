@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AgentEvent, DEFAULT_CONFIG, TurnGrouper, applyHighlights } from "@thryd/core";
 import { describe, expect, it } from "vitest";
@@ -506,101 +507,143 @@ describe("@thryd/tui", () => {
   });
 
   it("enforces [[permissions]] policies, opens Quick-Peek file preview (p), and renders actionable Session Insights (Alt+I)", () => {
-    const cfg = structuredClone(DEFAULT_CONFIG);
-    cfg.permissions = [
-      { name: "Allow tests", action: "allow", match_tool: "Bash", pattern: "^npm test" },
-      { name: "Block force push", action: "deny", match_tool: "Bash", pattern: "git push --force" },
-    ];
-    const responses: Array<{ requestID: string; allow: boolean }> = [];
-    const app = new ThrydApp({
-      config: cfg,
-      noColor: true,
-      backend: {
-        sendPrompt: () => undefined,
-        sendPermissionResponse: (d) => responses.push({ requestID: d.requestID, allow: d.allow }),
-        interrupt: () => undefined,
-        close: () => undefined,
-      },
-      nowMs: FIXED_NOW,
-    });
+    const tmpDir = mkdtempSync(join(tmpdir(), "thryd-tui-prefs-"));
+    const tempCfgPath = join(tmpDir, "config.toml");
+    try {
+      const cfg = structuredClone(DEFAULT_CONFIG);
+      cfg.permissions = [
+        { name: "Allow tests", action: "allow", match_tool: "Bash", pattern: "^npm test$" },
+        {
+          name: "Block force push",
+          action: "deny",
+          match_tool: "Bash",
+          pattern: "git push --force",
+        },
+      ];
+      const responses: Array<{ requestID: string; allow: boolean }> = [];
+      const app = new ThrydApp({
+        initialSession: {
+          sessionID: "tui-v02",
+          backend: "claude",
+          model: "claude-sonnet-4-6",
+          cwd: tmpDir,
+          turns: [],
+          totalUsage: { inputTokens: 0, outputTokens: 0, cacheRead: 0 },
+          totalCostUSD: 0,
+        },
+        config: cfg,
+        configPath: tempCfgPath,
+        noColor: true,
+        backend: {
+          sendPrompt: () => undefined,
+          sendPermissionResponse: (d) => responses.push({ requestID: d.requestID, allow: d.allow }),
+          interrupt: () => undefined,
+          close: () => undefined,
+        },
+        nowMs: FIXED_NOW,
+      });
 
-    app.pushEvent({
-      type: "UserPrompt",
-      turnID: "t1",
-      text: "Edit src/auth/session.ts and run tests",
-      timestamp: "2026-12-10T10:00:00Z",
-    });
-    app.pushEvent({
-      type: "ToolCall",
-      turnID: "t1",
-      stepID: "s1",
-      tool: "Read",
-      input: { file_path: "src/auth/session.ts" },
-    });
-    app.pushEvent({
-      type: "ToolResult",
-      turnID: "t1",
-      stepID: "s1",
-      output: "export function refresh() { return true; }",
-      isError: false,
-    });
-    // Auto-allowed by [[permissions]]
-    app.pushEvent({
-      type: "PermissionAsk",
-      turnID: "t1",
-      stepID: "s2",
-      requestID: "req-allow",
-      tool: "Bash",
-      input: { command: "npm test" },
-    });
-    // Auto-denied by [[permissions]]
-    app.pushEvent({
-      type: "PermissionAsk",
-      turnID: "t1",
-      stepID: "s3",
-      requestID: "req-deny",
-      tool: "Bash",
-      input: { command: "git push --force" },
-    });
-    expect(responses).toEqual([
-      { requestID: "req-allow", allow: true },
-      { requestID: "req-deny", allow: false },
-    ]);
+      app.pushEvent({
+        type: "UserPrompt",
+        turnID: "t1",
+        text: "Edit src/auth/session.ts and run tests",
+        timestamp: "2026-12-10T10:00:00Z",
+      });
+      app.pushEvent({
+        type: "ToolCall",
+        turnID: "t1",
+        stepID: "s1",
+        tool: "Read",
+        input: { file_path: "src/auth/session.ts" },
+      });
+      app.pushEvent({
+        type: "ToolResult",
+        turnID: "t1",
+        stepID: "s1",
+        output: "export function refresh() { return true; }",
+        isError: false,
+      });
+      // Auto-allowed by [[permissions]]
+      app.pushEvent({
+        type: "PermissionAsk",
+        turnID: "t1",
+        stepID: "s2",
+        requestID: "req-allow",
+        tool: "Bash",
+        input: { command: "npm test" },
+      });
+      // Auto-denied by [[permissions]]
+      app.pushEvent({
+        type: "PermissionAsk",
+        turnID: "t1",
+        stepID: "s3",
+        requestID: "req-deny",
+        tool: "Bash",
+        input: { command: "git push --force" },
+      });
+      expect(responses).toEqual([
+        { requestID: "req-allow", allow: true },
+        { requestID: "req-deny", allow: false },
+      ]);
 
-    // Quick-Peek file viewer (p) falls back cleanly to transcript content & closes on Esc
-    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
-    app.renderToBuffer(90, 24);
-    app.handleKey({ key: "p", ctrl: false, alt: false, shift: false, raw: "p" });
-    const peekScreen = app.renderToBuffer(90, 24).toPlainText();
-    expect(peekScreen).toContain("Peek: src/auth/session.ts");
-    expect(peekScreen).toContain("export function refresh()");
-    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+      // Quick-Peek file viewer (p) falls back cleanly to transcript content & closes on Esc
+      app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+      app.renderToBuffer(90, 24);
+      app.handleKey({ key: "p", ctrl: false, alt: false, shift: false, raw: "p" });
+      const peekScreen = app.renderToBuffer(90, 24).toPlainText();
+      expect(peekScreen).toContain("Peek: src/auth/session.ts");
+      expect(peekScreen).toContain("export function refresh()");
+      app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
 
-    // Session Insights overlay (Alt+I) opens cleanly
-    app.handleKey({ key: "i", ctrl: false, alt: true, shift: false, raw: "\x1bi" });
-    const insightsScreen = app.renderToBuffer(100, 24).toPlainText();
-    expect(insightsScreen).toContain("SESSION INSIGHTS");
-    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+      // Quick-Peek detects binary files cleanly without rendering garbage
+      const binFile = join(tmpDir, "logo.bin");
+      writeFileSync(binFile, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02]));
+      app.executeCommand("peek logo.bin");
+      const binScreen = app.renderToBuffer(90, 24).toPlainText();
+      expect(binScreen).toContain("Binary file detected");
+      app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
 
-    // Human-friendly Preferences View (Alt+P) cycles categories cleanly
-    app.handleKey({ key: "p", ctrl: false, alt: true, shift: false, raw: "\x1bp" });
-    const prefsBefore = app.renderToBuffer(100, 24).toPlainText();
-    expect(prefsBefore).toContain("PREFERENCES");
-    expect(prefsBefore).toContain("Read-only inspection");
-    expect(prefsBefore).toContain("ASK ME");
-    app.handleKey({ key: "enter", ctrl: false, alt: false, shift: false, raw: "\r" });
-    const prefsAfter = app.renderToBuffer(100, 24).toPlainText();
-    expect(prefsAfter).toContain("AUTO-ALLOW");
-    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+      // Quick-Peek caps huge files at 256 KB
+      const bigFile = join(tmpDir, "huge.log");
+      writeFileSync(bigFile, "log line\n".repeat(40_000), "utf8");
+      app.executeCommand("peek huge.log");
+      const bigScreen = app.renderToBuffer(90, 24).toPlainText();
+      expect(bigScreen).toContain("Peek: huge.log");
+      app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
 
-    // Per-turn token outlier badge surfaces on turns exceeding 35k input tokens
-    app.pushEvent({
-      type: "TurnCompleted",
-      turnID: "t1",
-      usage: { inputTokens: 48_000, outputTokens: 500, cacheRead: 0 },
-      durationMs: 1500,
-    });
-    const outlierScreen = app.renderToBuffer(100, 24).toPlainText();
-    expect(outlierScreen).toContain("48k tok");
+      // Session Insights overlay (Alt+I) opens cleanly
+      app.handleKey({ key: "i", ctrl: false, alt: true, shift: false, raw: "\x1bi" });
+      const insightsScreen = app.renderToBuffer(100, 24).toPlainText();
+      expect(insightsScreen).toContain("SESSION INSIGHTS");
+      app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+
+      // Human-friendly Preferences View (Alt+P) cycles categories cleanly into isolated temp config.toml
+      app.handleKey({ key: "p", ctrl: false, alt: true, shift: false, raw: "\x1bp" });
+      const prefsBefore = app.renderToBuffer(100, 24).toPlainText();
+      expect(prefsBefore).toContain("PREFERENCES");
+      expect(prefsBefore).toContain("Read-only inspection");
+      expect(prefsBefore).toContain("ASK ME");
+      app.handleKey({ key: "enter", ctrl: false, alt: false, shift: false, raw: "\r" });
+      const prefsAfter = app.renderToBuffer(100, 24).toPlainText();
+      expect(prefsAfter).toContain("AUTO-ALLOW");
+      expect(existsSync(tempCfgPath)).toBe(true);
+      app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+
+      // Per-turn token outlier badge surfaces on turns exceeding 35k input tokens
+      app.pushEvent({
+        type: "TurnCompleted",
+        turnID: "t1",
+        usage: { inputTokens: 48_000, outputTokens: 500, cacheRead: 0 },
+        durationMs: 1500,
+      });
+      const outlierScreen = app.renderToBuffer(100, 24).toPlainText();
+      expect(outlierScreen).toContain("48k tok");
+    } finally {
+      try {
+        rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // Ignore transient Windows handle lock on temp dir cleanup
+      }
+    }
   });
 });
