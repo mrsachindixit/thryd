@@ -289,7 +289,20 @@ describe("v0.2 User-Journey & Discoverability Feature Contracts", () => {
       sendKeys(app, "\x1b[B\r");
       // Move down to Destructive commands (index 5) and cycle twice (ASK -> AUTO-ALLOW -> BLOCK)
       sendKeys(app, "\x1b[B\x1b[B\x1b[B\x1b[B\r\r");
-      sendKeys(app, "\x1b");
+      // Verify clickable [ Edit config.toml ] footer renders and [v] / clicking [v] View raw opens raw TOML preview
+      const prefsWithFooter = app.renderToBuffer(100, 26).toPlainText();
+      expect(prefsWithFooter).toContain("[ Edit config.toml ]");
+      expect(prefsWithFooter).toContain("[v] View raw");
+      const actionLine = prefsWithFooter.split("\n")[3] ?? "";
+      const viewCol = actionLine.indexOf("[v] View raw");
+      expect(viewCol).toBeGreaterThan(-1);
+      clickAt(app, viewCol + 2, 4); // Click [v] View raw on actionsY (0-based row 3 -> 1-based SGR row 4)
+      const rawPreview = app.renderToBuffer(100, 26).toPlainText();
+      expect(rawPreview).toContain("Raw Config:");
+      expect(rawPreview).toContain("[[permissions]]");
+      sendKeys(app, "\x1b"); // First Esc closes Raw Config drawer -> back to Preferences!
+      expect(app.renderToBuffer(100, 26).toPlainText()).toContain("PREFERENCES");
+      sendKeys(app, "\x1b"); // Second Esc closes Preferences cleanly
 
       // Reload persisted config.toml from disk to prove persistence (and verify README shorthand syntax too!)
       const persisted = loadConfig(cfgPath);

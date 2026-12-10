@@ -78,6 +78,7 @@ import {
   saveState,
   searchSessionFiles,
   searchTurns,
+  serializeConfigToml,
   setPermissionCategoryAction,
   shouldAutoExpandTurn,
 } from "@thryd/core";
@@ -412,7 +413,19 @@ export class ThrydApp {
   private lastInsightsBox = { y0: 5, listH: 12, scrollStart: 0 };
   private prefsOpen = false;
   private prefsSelected = 0;
-  private lastPrefsBox = { y0: 5, listH: 12, scrollStart: 0 };
+  private lastPrefsBox = {
+    y0: 5,
+    listH: 12,
+    scrollStart: 0,
+    actionsY: 3,
+    footerY: 20,
+    viewX0: 0,
+    viewX1: 0,
+    editX0: 0,
+    editX1: 0,
+    footerLinkX0: 0,
+    footerLinkX1: 0,
+  };
   private globalSearchOpen = false;
   private globalSearchQuery = "";
   private globalSearchHits: GlobalSearchHit[] = [];
@@ -2891,15 +2904,41 @@ export class ThrydApp {
     );
 
     const actionsY = y0 + 1;
+    const actionsText =
+      " [Click/Enter] Cycle  [r] Reset  [v] View raw  [o] Edit config.toml  [Esc] Back";
+    const viewIdx = actionsText.indexOf("[v] View raw");
+    const editIdx = actionsText.indexOf("[o] Edit config.toml");
+    const viewX0 = viewIdx >= 0 ? x0 + 1 + viewIdx : -1;
+    const viewX1 = viewIdx >= 0 ? viewX0 + "[v] View raw".length - 1 : -1;
+    const editX0 = editIdx >= 0 ? x0 + 1 + editIdx : -1;
+    const editX1 = editIdx >= 0 ? editX0 + "[o] Edit config.toml".length - 1 : -1;
     if (actionsY < y0 + bodyH) {
       buf.writeText(x0, actionsY, " ".repeat(innerW), { bg: this.theme.statusBg });
       buf.writeText(
         x0 + 1,
         actionsY,
-        " [Enter/Space/Click] Cycle (Ask/Allow/Block)  [r] Reset  [o] Raw config.toml  [Esc] Back",
+        actionsText,
         { fg: this.theme.muted, bg: this.theme.statusBg },
         innerW - 2,
       );
+      if (viewIdx >= 0 && viewX0 < x0 + innerW - 2) {
+        buf.writeText(
+          viewX0,
+          actionsY,
+          "[v] View raw",
+          { fg: this.theme.accent, bg: this.theme.statusBg, bold: true },
+          Math.max(0, x0 + innerW - 1 - viewX0),
+        );
+      }
+      if (editIdx >= 0 && editX0 < x0 + innerW - 2) {
+        buf.writeText(
+          editX0,
+          actionsY,
+          "[o] Edit config.toml",
+          { fg: this.theme.accent, bg: this.theme.statusBg, bold: true },
+          Math.max(0, x0 + innerW - 1 - editX0),
+        );
+      }
     }
 
     const sepY = y0 + 2;
@@ -2924,7 +2963,9 @@ export class ThrydApp {
         Math.max(0, PERMISSION_CATEGORIES.length - maxVisible),
       ),
     );
-    this.lastPrefsBox = { y0: listTop, listH, scrollStart };
+    const footerY = y0 + bodyH - 1;
+    let footerLinkX0 = -1;
+    let footerLinkX1 = -1;
 
     let y = listTop;
     for (let i = scrollStart; i < PERMISSION_CATEGORIES.length && y < listTop + listH; i++) {
@@ -2980,16 +3021,107 @@ export class ThrydApp {
       }
     }
 
-    const footerY = y0 + bodyH - 1;
     if (footerY > sepY) {
       const cfgPath = this.configPath ?? getDefaultConfigPath();
+      const prefix = "Priority: Block > Ask Me > Auto-Allow  ·  ";
+      const linkBtn = "[ Edit config.toml ]";
       buf.writeText(
         x0 + 2,
         footerY,
-        `Priority: Block > Ask Me > Auto-Allow  ·  Raw config: ${cfgPath}`,
+        prefix,
         { fg: this.theme.muted, dim: true },
-        innerW - 4,
+        Math.max(0, innerW - 4),
       );
+      const btnX = x0 + 2 + prefix.length;
+      if (btnX < x0 + innerW - 4) {
+        buf.writeText(
+          btnX,
+          footerY,
+          linkBtn,
+          { fg: this.theme.accent, bold: true },
+          Math.max(0, x0 + innerW - 2 - btnX),
+        );
+        const pathX = btnX + linkBtn.length + 1;
+        const maxPathW = Math.max(0, x0 + innerW - 2 - pathX);
+        if (maxPathW > 4) {
+          buf.writeText(pathX, footerY, cfgPath, { fg: this.theme.accent }, maxPathW);
+        }
+        footerLinkX0 = btnX;
+        footerLinkX1 = Math.min(x0 + innerW - 2, pathX + Math.min(cfgPath.length, maxPathW));
+      }
+    }
+    this.lastPrefsBox = {
+      y0: listTop,
+      listH,
+      scrollStart,
+      actionsY,
+      footerY,
+      viewX0,
+      viewX1,
+      editX0,
+      editX1,
+      footerLinkX0,
+      footerLinkX1,
+    };
+  }
+
+  private previewPreferencesConfig(): void {
+    const cfgPath = this.configPath ?? getDefaultConfigPath();
+    let raw = "";
+    let sourceLabel = "current";
+    try {
+      if (existsSync(cfgPath)) {
+        raw = readFileSync(cfgPath, "utf8");
+        sourceLabel = cfgPath;
+      } else {
+        raw = serializeConfigToml(this.config);
+        sourceLabel = `${cfgPath} (unsaved defaults)`;
+      }
+    } catch {
+      raw = serializeConfigToml(this.config);
+    }
+    const rawLines = raw.split(/\r?\n/);
+    const numW = Math.max(3, String(rawLines.length).length);
+    const lines: StyledLine[] = rawLines.map((line, i) => {
+      const trimmed = line.trim();
+      const fg = trimmed.startsWith("#")
+        ? this.theme.muted
+        : trimmed.startsWith("[")
+          ? this.theme.accent
+          : trimmed.includes("=")
+            ? this.theme.fg
+            : this.theme.muted;
+      return { text: `${String(i + 1).padStart(numW, " ")} │ ${line}`, fg };
+    });
+    const permIdx = rawLines.findIndex((l) => l.trim() === "[[permissions]]");
+    this.drawer = {
+      title: `Raw Config: ${sourceLabel}  ([o] edit in $EDITOR · [Esc] back)`,
+      lines,
+      scroll: permIdx > 0 ? Math.max(0, permIdx - 1) : 0,
+      filePath: cfgPath,
+    };
+  }
+
+  private openPreferencesConfigInEditor(): void {
+    const cfgPath = this.configPath ?? getDefaultConfigPath();
+    try {
+      if (!existsSync(cfgPath)) saveConfig(this.config, cfgPath);
+    } catch {
+      // ignore
+    }
+    this.openInEditor(cfgPath);
+    try {
+      if (existsSync(cfgPath)) {
+        const parsed = parseConfigToml(readFileSync(cfgPath, "utf8"));
+        this.config = parsed;
+        this.theme = resolveTheme(this.config.ui.theme, this.noColor);
+        this.keepOpen = !this.config.ui.auto_collapse;
+        applyHighlights(this.getSession(), this.config.highlights);
+        this.statusToast = `Reloaded preferences & theme from ${cfgPath}`;
+      }
+    } catch (err) {
+      // Never silently fall back to defaults and risk overwriting the user's custom rules!
+      this.statusToast = `⚠ Invalid TOML in config.toml (${err instanceof Error ? err.message : "parse error"}) — kept previous config`;
     }
   }
 
@@ -3055,27 +3187,12 @@ export class ThrydApp {
         : "Reset categories in memory (could not write config.toml)";
       return;
     }
+    if (ev.key === "v") {
+      this.previewPreferencesConfig();
+      return;
+    }
     if (ev.key === "o") {
-      const cfgPath = this.configPath ?? getDefaultConfigPath();
-      try {
-        if (!existsSync(cfgPath)) saveConfig(this.config, cfgPath);
-      } catch {
-        // ignore
-      }
-      this.openInEditor(cfgPath);
-      try {
-        if (existsSync(cfgPath)) {
-          const parsed = parseConfigToml(readFileSync(cfgPath, "utf8"));
-          this.config = parsed;
-          this.theme = resolveTheme(this.config.ui.theme, this.noColor);
-          this.keepOpen = !this.config.ui.auto_collapse;
-          applyHighlights(this.getSession(), this.config.highlights);
-          this.statusToast = `Reloaded preferences & theme from ${cfgPath}`;
-        }
-      } catch (err) {
-        // Never silently fall back to defaults and risk overwriting the user's custom rules!
-        this.statusToast = `⚠ Invalid TOML in config.toml (${err instanceof Error ? err.message : "parse error"}) — kept previous config`;
-      }
+      this.openPreferencesConfigInEditor();
     }
   }
 
@@ -4105,7 +4222,11 @@ export class ThrydApp {
       return;
     }
 
-    // Overlays
+    // Overlays (priority matches render() top-to-bottom: Drawer on top of other views)
+    if (this.drawer) {
+      this.handleDrawerKey(ev);
+      return;
+    }
     if (this.globalSearchOpen) {
       this.handleGlobalSearchKey(ev);
       return;
@@ -4154,10 +4275,6 @@ export class ThrydApp {
       this.handleQuickfixKey(ev);
       return;
     }
-    if (this.drawer) {
-      this.handleDrawerKey(ev);
-      return;
-    }
 
     // Modal text entry modes
     if (this.mode === "INSERT") {
@@ -4183,6 +4300,10 @@ export class ThrydApp {
   private handleMouse(ev: KeyEvent): void {
     const m = ev.mouse!;
     if (m.button === "wheelUp") {
+      if (this.drawer) {
+        this.drawer.scroll = Math.max(0, this.drawer.scroll - 3);
+        return;
+      }
       if (this.globalSearchOpen) {
         this.globalSearchSelected = Math.max(0, this.globalSearchSelected - 1);
         return;
@@ -4207,16 +4328,19 @@ export class ThrydApp {
         this.picker.selected = Math.max(0, this.picker.selected - 1);
         return;
       }
-      if (this.drawer) {
-        this.drawer.scroll = Math.max(0, this.drawer.scroll - 3);
-        return;
-      }
       this.selection = null;
       this.followMode = false;
       this.scrollTop = Math.max(0, this.scrollTop - 3);
       return;
     }
     if (m.button === "wheelDown") {
+      if (this.drawer) {
+        this.drawer.scroll = Math.min(
+          Math.max(0, this.drawer.lines.length - 5),
+          this.drawer.scroll + 3,
+        );
+        return;
+      }
       if (this.globalSearchOpen) {
         this.globalSearchSelected = Math.min(
           Math.max(0, this.globalSearchHits.length - 1),
@@ -4248,13 +4372,6 @@ export class ThrydApp {
       if (this.picker) {
         const len = this.getPickerItems().length;
         this.picker.selected = Math.min(Math.max(0, len - 1), this.picker.selected + 1);
-        return;
-      }
-      if (this.drawer) {
-        this.drawer.scroll = Math.min(
-          Math.max(0, this.drawer.lines.length - 5),
-          this.drawer.scroll + 3,
-        );
         return;
       }
       this.selection = null;
@@ -4393,6 +4510,10 @@ export class ThrydApp {
         }
         return;
       }
+      // Consume clicks inside open Drawer (Quick-Peek / Diff / Raw Config) BEFORE any background overlay
+      if (this.drawer) {
+        return;
+      }
       // Click inside Global Search opens clicked match
       if (this.globalSearchOpen) {
         const gb = this.lastGlobalSearchBox;
@@ -4423,9 +4544,29 @@ export class ThrydApp {
         }
         return;
       }
-      // Click inside Preferences view selects & cycles the clicked permission category
+      // Click inside Preferences view: clickable [v] View raw, [o] Edit config.toml, footer link, or category row
       if (this.prefsOpen) {
         const pb = this.lastPrefsBox;
+        if (m.y === pb.actionsY) {
+          if (pb.viewX0 >= 0 && m.x >= pb.viewX0 && m.x <= pb.viewX1) {
+            this.previewPreferencesConfig();
+            return;
+          }
+          if (pb.editX0 >= 0 && m.x >= pb.editX0 && m.x <= pb.editX1) {
+            this.openPreferencesConfigInEditor();
+            return;
+          }
+          return;
+        }
+        if (
+          m.y === pb.footerY &&
+          pb.footerLinkX0 >= 0 &&
+          m.x >= pb.footerLinkX0 &&
+          m.x <= pb.footerLinkX1
+        ) {
+          this.openPreferencesConfigInEditor();
+          return;
+        }
         if (m.y >= pb.y0 && m.y < pb.y0 + pb.listH) {
           const idx = pb.scrollStart + Math.floor((m.y - pb.y0) / 3);
           const cat = PERMISSION_CATEGORIES[idx];
@@ -4469,10 +4610,6 @@ export class ThrydApp {
             }
           }
         }
-        return;
-      }
-      // Consume clicks inside open Drawer (Quick-Peek / Diff / Step) so they never bleed into background chat
-      if (this.drawer) {
         return;
       }
       // Click inside dedicated Design Journey view jumps straight to that milestone turn
