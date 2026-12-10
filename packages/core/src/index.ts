@@ -10,3 +10,5 @@ export * from "./redact.js";
 export * from "./export.js";
 export * from "./journey.js";
 export * from "./exec.js";
+export * from "./permissions.js";
+export * from "./insights.js";

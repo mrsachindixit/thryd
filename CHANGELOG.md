@@ -1,21 +1,27 @@
-# Changelog
+# Release Notes
 
-## 0.1.0 — Initial Milestone Implementation
+All notable user-facing changes to **`thryd`** (`thryd-cli`, `pi-thryd`, `opencode-thryd`) are documented here.
 
-- **Milestone 1 (Scaffolding, Data Model & Parser):**
-  - Initialized pnpm TypeScript monorepo (`@thryd/core`, adapters, `@thryd/tui`, `thryd` CLI, `pi-thryd`, `opencode-thryd`).
-  - Implemented `AgentEvent`, `ThreadTurn`, `StepNode`, `TurnGrouper`, `config.toml` loader (`smol-toml`), watchlist highlights/auto-pinning, and Claude `.jsonl` + `stream-json` parser with fixture tests (`fixtures/sample-session.jsonl`, `fixtures/real-claude-session.jsonl`).
-- **Milestone 2 (Core TUI & Collapsible Tree Renderer):**
-  - Built zero-dependency differential `ScreenBuffer` with CSI 2026 synchronized output, theme/glyph system (`--ascii`, `NO_COLOR`, Catppuccin Mocha / Nord / High Contrast / ANSI-16), virtualized layout, mouse support, `--view` offline viewer, and golden snapshot tests in `testdata/golden/`.
-- **Milestone 3 (Live Subprocess Bridge & Permissions):**
-  - Implemented bidirectional `ClaudeBridge` (`stream-json` input/output, `--resume`, interrupt, inline `APPROVAL` card with `[y]/[a]/[n]/[d]`, token & cost status bar).
-- **Milestone 4 (Power Features):**
-  - Implemented `/` & `?` deep regex search with auto-expand/re-collapse, `:filter`, `m{a-z}`/`'{a-z}` marks, `Ctrl+P` fuzzy turn/session picker, `:copen`/`Ctrl+G` quickfix drawer, per-turn git snapshots (`refs/thryd/*`), net diff (`d`), conflict-checked revert (`u`), `:gc`, yank (`y`/`Y`), Unix pipe (`|`), command-line mode (`:`) with Tab completion, and `?`/`F1` help overlay.
-- **Milestone 5 (Pi, OpenCode & Antigravity CLI Adapters + Native Extensions):**
-  - Added `@thryd/adapter-pi` (`pi --mode rpc`, RPC `extension_ui_request` confirmation mapping, `listPiSessions()`), `@thryd/adapter-opencode` (`opencode run --format json`, SSE `parseOpenCodeSse()`, server permission response, `listOpenCodeSessions()`), `@thryd/adapter-agy` (`agy -p --input-format stream-json --output-format stream-json`, `transcript.jsonl` parser, `listAgySessions()`), multi-backend CLI session discovery & auto-detection, `pi-thryd` (`/thryd`, `/thryd-pins`, `/thryd-search`, `/thryd-files`, `/thryd-export`), and `opencode-thryd` (error/reply capture, pins, quickfix, search, Markdown/HTML export).
-- **Milestone 6 (Export, Repo Structure, Privacy Guard & Release Polish):**
-  - Added Markdown (`<details><summary>`) and standalone HTML exporters with `--redact`, `auto_expand = true` watchlist rule action + `]h`/`[h` jump-to-highlight navigation, `demo.tape`, TrueColor SVG screenshots (`scripts/render-screenshots.mjs`), `README.md`, consolidated `docs/GUIDE.md`, GitHub issue/PR templates, `SECURITY.md`, `CONTRIBUTING.md`, `.local/` private workspace separation, `scripts/check-hygiene.mjs` + `.githooks/pre-commit`, `scripts/setup-git.mjs`, `Makefile`, CI workflow (`.github/workflows/ci.yml`), and multi-OS GitHub Release workflow with SHA256 checksums (`.github/workflows/release.yml`).
-- **Milestone 7 (Visual IDE Polish, Design Journey & Launch Readiness):**
-  - Added colorful IDE-style Top Menu Bar (`Sessions │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit`) with `Alt` shortcuts and full `←`/`→` arrow cycling, plus 7 built-in IDE themes (`catppuccin-mocha`, `vscode-dark`, `tokyo-night`, `dracula`, `nord`, `high-contrast`, `ansi-16`).
-  - Added dedicated full-canvas **Design Journey** view (`Alt+J` / `--export-journey`) with deterministic decision/pivot/blocker extraction, configurable `[journey].pivot_keywords`, 2-way turn position syncing, 1-line developer annotations, redacted PR Markdown export with `#turn-N` anchors, and opt-in LLM polish.
-  - Added live interactive `★ Highlights` rule manager, live click-and-drag text selection auto-copy, auto-expanding multi-line wrapped prompt box with `@file` & `/` command autocomplete, same-backend live session resume + `View▾ -> Switch CLI`, seamless native CLI TTY hand-off (`/plugin`, `/mcp`, `/login`, `/config`), collapsible `@agent` replies, interactive right-edge scrollbar, built-in zero-token `thryd --demo`, and zero-dependency bundles for `thryd`, `pi-thryd`, and `opencode-thryd`.
+---
+
+## [Unreleased] — v0.2.0 (In Progress)
+
+### Added
+- **Quick-Peek File Viewer (`p` / click file path):** Read-only, syntax-tinted file preview overlay for any file created or modified by the agent, with line numbers, `d` net-diff toggle, `o` external `$EDITOR` hand-off, and `Esc` to close — fast visibility without turning `thryd` into an IDE clone.
+- **Human-Friendly Preferences View (`Alt+P` / `Mode▾ -> Preferences` / `:prefs`) & Declarative `[[permissions]]`:** Toggle 6 plain-English permission categories (*Read-only inspection*, *Local tests & linters*, *Builds & compilers*, *Workspace code edits*, *Sensitive files & secrets*, *Destructive commands*) between **`Auto-Allow` · `Ask Me` · `Block`** (saved straight to `config.toml` with `Block > Ask > Allow` safety priority), plus `[o]` to open and edit raw `config.toml` regexes anytime.
+- **Live Loop Detection, Token Outlier Badges & Deterministic Session Insights (`Alt+I` / `:insights`):** Local-only, zero-token analysis of repetitive approvals, edit/failure loops, token/context growth spikes (plus `⚠ 48k tok` outlier badges on expensive turns), and mid-session course corrections — with 1-key `[a]` actions to save suggested permission or highlight rules straight to `config.toml`.
+- **Design Journey Context Handoff (`[h]` in `Alt+J`) & PR Export (`--export-pr`):** Distill a clean, un-spun Context Brief from Design Journey to start a fresh session without losing architectural constraints, or export a PR-ready summary combining Design Journey + changed files + verification results.
+- **Live Sidecar Watch Mode (`thryd --watch [session.jsonl]`):** Tail a live native `claude`, `opencode`, `pi`, or `agy` transcript in a second pane with zero subprocess wrapping while keeping collapsible stages, `★` watchlist alerts, loop warnings, and live Design Journey.
+
+---
+
+## [0.1.0] — 2026-12-09
+
+Initial public release of **`thryd`** (`thryd-cli` on npm + Linux/macOS/Windows standalone binaries on GitHub Releases).
+
+### Highlights
+- **Collapsible Conversation TUI (`@thryd/tui`):** Custom zero-dependency 2D `ScreenBuffer` with CSI 2026 synchronized output (<100 ms render on 1,000-turn / 50,000-step sessions), collapsible `[+]` tool stages and `@agent` replies, clickable IDE top menu bar (`Alt+S/J/L/C/M/T/V/H/Q` + `←`/`→` cycling), right-edge scrollbar, live click-and-drag text selection auto-copy, and 7 built-in IDE themes (`catppuccin-mocha`, `vscode-dark`, `tokyo-night`, `dracula`, `nord`, `high-contrast`, `ansi-16`).
+- **Four Coding CLI Backends + Beta Native Extensions:** Drives locally installed **Claude Code** (`claude`), **OpenCode** (`opencode`), **Pi Coding Agent** (`pi`), and **Antigravity CLI** (`agy`) with zero credential handling, live same-backend session resume, in-place `View▾ -> Switch CLI`, seamless TTY hand-off for native setup dialogs (`/plugin`, `/mcp`, `/login`, `/config`), plus `pi-thryd` and `opencode-thryd` beta native extensions.
+- **Actionable `★` Watchlist Highlights:** Configurable regex rules in `config.toml` (and live interactive `★ Highlights` manager) supporting pinning above the fold, `auto_expand = true`, terminal/OSC 9 bell notifications, and `]h` / `[h` jump navigation.
+- **Dedicated Design Journey View (`Alt+J` / `--export-journey`):** Local-first, deterministic, zero-token timeline of goals, user pivots (configurable `[journey].pivot_keywords`), blockers, and verified outcomes with 2-way jump-to-turn linking, 1-line notes, and redacted PR Markdown export.
+- **Developer Workflow & Safety:** Deep regex search (`Ctrl+F` / `/`) across collapsed logs, per-turn net git diff (`d`) & conflict-checked undo (`u`) via private `refs/thryd/*` snapshots (supporting subdirectories & worktrees), Quickfix drawer (`Ctrl+G`), auto-expanding multi-line prompt box with `@file` & live `/` autocomplete, built-in zero-token `npx thryd-cli --demo`, terminal escape-sequence sanitization, external-path & secret `--redact` scrubbing, and direct native executable spawning on Windows without `cmd.exe`.

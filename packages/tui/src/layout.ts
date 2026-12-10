@@ -249,6 +249,8 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
     return { rows, focusTargets };
   }
 
+  const firstTurnInput = turns.find((t) => t.usage.inputTokens > 0)?.usage.inputTokens ?? 0;
+
   for (let ti = 0; ti < turns.length; ti++) {
     const turn = turns[ti]!;
     if (ti > 0) {
@@ -277,6 +279,16 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
             ? " · error"
             : "";
 
+    const isTokenOutlier =
+      turn.usage.inputTokens >= 35_000 ||
+      (firstTurnInput > 0 &&
+        turn.usage.inputTokens >= 20_000 &&
+        turn.usage.inputTokens >= firstTurnInput * 2.5);
+    const outlierTag = isTokenOutlier
+      ? `  ⚠ ${Math.round(turn.usage.inputTokens / 1000)}k tok`
+      : "";
+    const headerText = `@you · ${relTime}${statusSuffix}`;
+
     focusTargets.push({
       id: turnFocusId,
       kind: "turn",
@@ -285,19 +297,28 @@ export function buildThreadLayout(opts: LayoutOptions): LayoutResult {
       rowIndex: rows.length,
     });
 
+    const headerSegments: RenderedRow["segments"] = [
+      {
+        x: 2,
+        text: headerText,
+        style: { fg: theme.userHeader, bold: true },
+      },
+    ];
+    if (outlierTag && 2 + headerText.length + outlierTag.length < width - 10) {
+      headerSegments.push({
+        x: 2 + headerText.length,
+        text: outlierTag,
+        style: { fg: theme.warning, bold: true },
+      });
+    }
+    headerSegments.push({
+      x: Math.max(25, width - 8),
+      text: `[${turn.index + 1}]`,
+      style: { fg: theme.muted, dim: true },
+    });
+
     rows.push({
-      segments: [
-        {
-          x: 2,
-          text: `@you · ${relTime}${statusSuffix}`,
-          style: { fg: theme.userHeader, bold: true },
-        },
-        {
-          x: Math.max(25, width - 8),
-          text: `[${turn.index + 1}]`,
-          style: { fg: theme.muted, dim: true },
-        },
-      ],
+      segments: headerSegments,
       focusId: turnFocusId,
       turnIndex: turn.index,
       rawText: `@you · ${relTime}`,

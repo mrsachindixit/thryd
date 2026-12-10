@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { type FSWatcher, existsSync, readFileSync, statSync, watch } from "node:fs";
 import { AgyBridge, listAgySessions, parseAgyJsonl } from "@thryd/adapter-agy";
 import { ClaudeBridge, listClaudeSessions, parseClaudeJsonl } from "@thryd/adapter-claude";
 import { OpenCodeBridge, listOpenCodeSessions, parseOpenCodeJsonl } from "@thryd/adapter-opencode";
@@ -9,6 +9,7 @@ import {
   type ThreadSession,
   applyHighlights,
   buildDesignJourney,
+  buildPrDescription,
   exportHtml,
   exportJourneyMarkdown,
   exportMarkdown,
@@ -33,8 +34,10 @@ export interface ParsedCliArgs {
   model?: string;
   permissionMode?: string;
   view?: string;
+  watch?: string | true;
   exportPath?: string;
   exportJourneyPath?: string;
+  exportPrPath?: string;
   redact: boolean;
   keepOpen: boolean;
   ascii: boolean;
@@ -93,10 +96,20 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
       result.permissionMode = "bypassPermissions";
     } else if (arg === "--view" && argv[i + 1]) {
       result.view = argv[++i]!;
+    } else if (arg === "--watch" || arg === "-w") {
+      const next = argv[i + 1];
+      if (next && !next.startsWith("-")) {
+        result.watch = next;
+        i++;
+      } else {
+        result.watch = true;
+      }
     } else if (arg === "--export" && argv[i + 1]) {
       result.exportPath = argv[++i]!;
     } else if (arg === "--export-journey" && argv[i + 1]) {
       result.exportJourneyPath = argv[++i]!;
+    } else if (arg === "--export-pr" && argv[i + 1]) {
+      result.exportPrPath = argv[++i]!;
     } else if (arg === "--config" && argv[i + 1]) {
       result.configPath = argv[++i]!;
     } else if (!arg.startsWith("-")) {
@@ -357,8 +370,10 @@ Options:
   --model <model>                  Model override passed to the underlying CLI
   --resume, -r <session-id>        Resume an existing session by ID
   --view <session.jsonl|->         Open a transcript read-only ('-' reads stdin)
+  --watch, -w [session.jsonl]      Live sidecar mode: tail active native CLI transcript in real time
   --export <file.md|file.html>     Export --view transcript without launching TUI
   --export-journey <file.md>       Export distilled Design Journey (PR/ADR Markdown)
+  --export-pr <file.md>            Export ready-to-paste Pull Request description Markdown
   --redact                         Redact secrets & outside paths during export
   --keep-open                      Keep sub-threads expanded after turns complete
   --ascii                          Use ASCII box-drawing characters
@@ -464,6 +479,82 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   const cwd = process.cwd();
   const availableSessions = discoverAllSessions(cwd);
 
+  // Live sidecar watch mode: tail an active native CLI transcript read-only without wrapping the CLI
+  if (args.watch) {
+    let targetPath: string | undefined = typeof args.watch === "string" ? args.watch : undefined;
+    let targetBackend: BackendName | undefined = args.backend;
+    if (!targetPath) {
+      const filtered = args.backend
+        ? availableSessions.filter((s) => s.backend === args.backend)
+        : availableSessions;
+      const latest = filtered[0];
+      if (!latest) {
+        process.stderr.write(
+          "thryd --watch: no local session transcripts found to tail. Start a native claude/pi/opencode/agy session first, or pass --watch <path/to/session.jsonl>.\n",
+        );
+        return 1;
+      }
+      targetPath = latest.filePath;
+      targetBackend =
+        latest.backend === "claude" ||
+        latest.backend === "pi" ||
+        latest.backend === "opencode" ||
+        latest.backend === "agy"
+          ? latest.backend
+          : args.backend;
+    }
+    if (!existsSync(targetPath)) {
+      process.stderr.write(`thryd --watch: transcript file not found: ${targetPath}\n`);
+      return 1;
+    }
+
+    const initialRaw = readFileSync(targetPath, "utf8");
+    const initialSession = parseTranscriptAuto(initialRaw, targetBackend);
+    let lastSize = statSync(targetPath).size;
+    let lastMtime = statSync(targetPath).mtimeMs;
+    let fsWatcher: FSWatcher | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    const app = new ThrydApp({
+      initialSession,
+      config,
+      configPath: args.configPath,
+      keepOpen: args.keepOpen || !config.ui.auto_collapse,
+      ascii: args.ascii,
+      noColor: args.noColor,
+      readOnly: true,
+      availableSessions,
+      onQuit: () => {
+        if (pollTimer) clearInterval(pollTimer);
+        fsWatcher?.close();
+      },
+    });
+
+    const refreshWatch = (): void => {
+      try {
+        if (!targetPath || !existsSync(targetPath)) return;
+        const st = statSync(targetPath);
+        if (st.size === lastSize && st.mtimeMs === lastMtime) return;
+        lastSize = st.size;
+        lastMtime = st.mtimeMs;
+        const updatedRaw = readFileSync(targetPath, "utf8");
+        const updatedSession = parseTranscriptAuto(updatedRaw, targetBackend);
+        app.updateWatchedSession(updatedSession);
+      } catch {
+        // Ignore partial write mid-flush; next tick/event will catch it cleanly
+      }
+    };
+
+    try {
+      fsWatcher = watch(targetPath, { persistent: false }, () => refreshWatch());
+    } catch {
+      // Fall back to polling only if fs.watch is unavailable on the filesystem
+    }
+    pollTimer = setInterval(refreshWatch, 500);
+    app.start();
+    return 0;
+  }
+
   // Built-in zero-token demo, offline viewer, or batch exporter
   if (args.demo || args.view) {
     const demoBackend: BackendName =
@@ -471,7 +562,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     const raw = args.view ? readTranscriptFile(args.view) : getDemoTranscript(demoBackend);
     const session = parseTranscriptAuto(raw, args.view ? args.backend : demoBackend);
 
-    if (args.exportPath || args.exportJourneyPath) {
+    if (args.exportPath || args.exportJourneyPath || args.exportPrPath) {
       applyHighlights(session, config.highlights);
       const { writeFileSync } = await import("node:fs");
       if (args.exportPath) {
@@ -496,6 +587,15 @@ export async function runCli(argv: readonly string[]): Promise<number> {
           redactPatterns: config.redact.patterns,
         });
         writeFileSync(args.exportJourneyPath, journeyMd, "utf8");
+      }
+      if (args.exportPrPath) {
+        const journey = buildDesignJourney(session, {}, config.journey.pivot_keywords);
+        const prMd = buildPrDescription(session, journey, {
+          redact: args.redact,
+          projectRoot: cwd,
+          redactPatterns: config.redact.patterns,
+        });
+        writeFileSync(args.exportPrPath, prMd, "utf8");
       }
       return 0;
     }

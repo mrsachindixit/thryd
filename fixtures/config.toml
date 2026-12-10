@@ -40,6 +40,19 @@ color = "magenta"
 pin_when_collapsed = true
 auto_expand = true
 
+# Optional declarative permission policy (deny > ask > allow)
+# [[permissions]]
+# name = "Allow local tests"
+# action = "allow"
+# match_tool = "Bash"
+# pattern = "^(npm test|pnpm test|vitest|pytest|git status|git diff)"
+#
+# [[permissions]]
+# name = "Block destructive commands"
+# action = "deny"
+# match_tool = "Bash"
+# pattern = "(rm -rf /|git push --force|DROP TABLE)"
+
 [redact]
 patterns = ["(?i)api[_-]?key\\s*[:=]\\s*\\S+", "sk-[A-Za-z0-9_-]{20,}"]
 

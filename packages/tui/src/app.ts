@@ -1,7 +1,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type AgentEvent,
   type BackendName,
@@ -10,38 +10,54 @@ import {
   type GitBranchInfo,
   type HighlightRule,
   type JourneyKind,
+  PERMISSION_CATEGORIES,
   type QuickfixEntry,
   type SearchHit,
+  type SessionInsightsReport,
   type StepNode,
   type ThreadSession,
   type ThreadTurn,
   type ThrydConfig,
   type ThrydState,
   TurnGrouper,
+  applyHighlights,
   applyHighlightsToTurn,
+  buildContextHandoffPrompt,
   buildDesignJourney,
   buildJourneyLlmPrompt,
+  buildPrDescription,
   buildQuickfixList,
+  buildSessionInsights,
   createGitSnapshot,
+  cyclePermissionAction,
+  detectSessionLoops,
+  evaluatePermissionPolicy,
   exportHtml,
   exportJourneyMarkdown,
   exportMarkdown,
+  extractPermissionTarget,
   filterTurns,
+  formatInsightsMarkdown,
   fuzzyMatchTurns,
   gcGitSnapshots,
   getChangedFiles,
   getDefaultConfigPath,
   getGitBranchInfo,
   getHighlightedSteps,
+  getPermissionCategoryAction,
   getTreeDiff,
+  getTurnTouchedFiles,
+  isCategoryPrefRule,
   loadConfig,
   loadState,
   parseCommandString,
+  resetPermissionCategories,
   resolveExecutable,
   revertTurnDiff,
   saveConfig,
   saveState,
   searchTurns,
+  setPermissionCategoryAction,
   shouldAutoExpandTurn,
 } from "@thryd/core";
 import { extractActiveAtToken, filterWorkspaceFiles, scanWorkspaceFiles } from "./files.js";
@@ -119,6 +135,7 @@ interface DrawerState {
   title: string;
   lines: StyledLine[];
   scroll: number;
+  filePath?: string;
 }
 
 interface PickerState {
@@ -358,6 +375,13 @@ export class ThrydApp {
   private journeyNoteInput: { turnID: string; text: string } | null = null;
   private lastJourney: DesignJourney | null = null;
   private lastJourneyBox = { x0: 2, y0: 3, boxW: 72, boxH: 12, scrollStart: 0 };
+  private insightsOpen = false;
+  private insightsSelected = 0;
+  private lastInsights: SessionInsightsReport | null = null;
+  private prefsOpen = false;
+  private prefsSelected = 0;
+  private manualApprovals: Record<string, number> = {};
+  private seenLoopKeys = new Set<string>();
   private activeMenu: ActiveDropdownMenu | null = null;
   private menuBarHitboxes: Array<{ id: TopMenuId; x0: number; x1: number }> = [];
   private sessionAllowedTools = new Set<string>();
@@ -555,12 +579,7 @@ export class ThrydApp {
 
     if (event.type === "PermissionAsk") {
       const turn = session.turns.find((t) => t.id === event.turnID);
-      if (this.sessionAllowedTools.has(event.tool)) {
-        this.backend?.sendPermissionResponse?.({
-          requestID: event.requestID,
-          allow: true,
-          updatedInput: event.input,
-        });
+      const removeQueued = (): void => {
         if (turn?.pendingPermissions) {
           turn.pendingPermissions = turn.pendingPermissions.filter(
             (p) => p.requestID !== event.requestID,
@@ -568,6 +587,31 @@ export class ThrydApp {
           turn.pendingPermission = turn.pendingPermissions[0];
         } else if (turn?.pendingPermission?.requestID === event.requestID) {
           turn.pendingPermission = undefined;
+        }
+      };
+
+      // 1. Evaluate declarative [[permissions]] policy (deny > ask > allow)
+      const policy = evaluatePermissionPolicy(event.tool, event.input, this.config.permissions);
+      if (policy?.action === "deny") {
+        this.backend?.sendPermissionResponse?.({
+          requestID: event.requestID,
+          allow: false,
+          message: `Denied by policy "${policy.rule.name}"`,
+        });
+        removeQueued();
+        this.statusToast = `⛔ Blocked by policy "${policy.rule.name}" (${event.tool})`;
+      } else if (
+        policy?.action === "allow" ||
+        (policy?.action !== "ask" && this.sessionAllowedTools.has(event.tool))
+      ) {
+        this.backend?.sendPermissionResponse?.({
+          requestID: event.requestID,
+          allow: true,
+          updatedInput: event.input,
+        });
+        removeQueued();
+        if (policy?.action === "allow") {
+          this.statusToast = `✓ Auto-allowed by policy "${policy.rule.name}" (${event.tool})`;
         }
       } else if (
         (this.mode === "INSERT" && this.inputBuffer.length > 0) ||
@@ -601,6 +645,16 @@ export class ThrydApp {
               turn.gitSnapshot = { ...turn.gitSnapshot, afterRef: snap.ref, afterTree: snap.tree };
             }
           });
+        }
+      }
+      // Run lightweight deterministic loop & context-spike check (zero tokens)
+      const loops = detectSessionLoops(session);
+      for (const alert of loops) {
+        const key = `${alert.kind}:${alert.target ?? ""}:${alert.turnIndices.length}`;
+        if (!this.seenLoopKeys.has(key)) {
+          this.seenLoopKeys.add(key);
+          this.statusToast = `⚠ ${alert.summary} (Alt+I: Insights)`;
+          break;
         }
       }
       if (this.mode === "APPROVAL") {
@@ -864,6 +918,10 @@ export class ThrydApp {
     // Optional overlay / drawer rendering inside body
     if (this.drawer) {
       this.renderDrawer(buf, headerRows, bodyHeight, width);
+    } else if (this.prefsOpen) {
+      this.renderPreferences(buf, headerRows, bodyHeight, width);
+    } else if (this.insightsOpen) {
+      this.renderInsights(buf, headerRows, bodyHeight, width);
     } else if (this.journeyOpen) {
       this.renderJourney(buf, headerRows, bodyHeight, width);
     } else if (this.highlightsOpen) {
@@ -1249,6 +1307,11 @@ export class ThrydApp {
           hint: "auto",
           run: () => applyMode("auto", "Auto"),
         },
+        {
+          label: "  Preferences (human-friendly categories)",
+          hint: "Alt+P",
+          run: () => this.openPreferences(),
+        },
       ];
     }
 
@@ -1295,6 +1358,26 @@ export class ThrydApp {
           label: "Quickfix: files & errors",
           hint: "Ctrl+G",
           run: () => this.openQuickfix(),
+        },
+        {
+          label: "Peek modified file (read-only)",
+          hint: "p",
+          run: () => this.openFilePeek(),
+        },
+        {
+          label: "Session Insights & tips",
+          hint: "Alt+I",
+          run: () => this.openInsights(),
+        },
+        {
+          label: "Preferences (permission categories)",
+          hint: "Alt+P",
+          run: () => this.openPreferences(),
+        },
+        {
+          label: "Copy PR description (Journey)",
+          hint: ":pr",
+          run: () => this.copyPrDescription(),
         },
         {
           label: "Turn net Git diff",
@@ -2073,8 +2156,8 @@ export class ThrydApp {
       const actionsBar = this.journeyNoteInput
         ? ` Note for Turn #${(journey.milestones[this.journeySelected]?.turnIndex ?? 0) + 1}: ${this.journeyNoteInput.text}█  (Enter: save · Esc: cancel)`
         : this.readOnly
-          ? " [Enter / Click] Jump to turn   [a] Annotate note   [e] Export PR .md   [Esc] Back to Chat"
-          : ` [Enter / Click] Jump   [a] Annotate   [e] Export PR .md   [s] Polish w/ ${session.backend}   [Esc] Back to Chat`;
+          ? " [Enter] Jump  [v] Peek file  [a] Note  [h] Handoff  [p] Copy PR  [i] Insights  [e] Export .md  [Esc] Back"
+          : ` [Enter] Jump  [v] Peek  [a] Note  [h] Handoff  [p] PR  [i] Insights  [e] .md  [s] Polish w/ ${session.backend}  [Esc] Back`;
       buf.writeText(
         x0 + 1,
         actionsY,
@@ -2302,6 +2385,24 @@ export class ThrydApp {
       this.statusToast = `Exported Design Journey (${journey.milestones.length} moments) -> ${outFile}`;
       return;
     }
+    if (ev.key === "h" && journey) {
+      this.triggerContextHandoff(journey);
+      return;
+    }
+    if (ev.key === "p" && journey) {
+      this.copyPrDescription(journey);
+      return;
+    }
+    if (ev.key === "v" && sel && sel.filesTouched.length > 0) {
+      this.journeyOpen = false;
+      this.openFilePeek(sel.filesTouched[0]);
+      return;
+    }
+    if (ev.key === "i") {
+      this.journeyOpen = false;
+      this.openInsights();
+      return;
+    }
     if (ev.key === "s" && journey && journey.milestones.length > 0) {
       if (this.readOnly || !this.backend) {
         this.statusToast = "Polish with LLM requires a live CLI session";
@@ -2313,6 +2414,549 @@ export class ThrydApp {
       this.backend.sendPrompt(prompt);
       this.statusToast = `Sent distilled Design Journey to ${this.getSession().backend} for PR polish`;
     }
+  }
+
+  private openInsights(): void {
+    this.activeMenu = null;
+    this.journeyOpen = false;
+    this.prefsOpen = false;
+    this.highlightsOpen = false;
+    this.helpOpen = false;
+    this.marksOpen = false;
+    this.picker = null;
+    this.quickfixOpen = false;
+    this.drawer = null;
+    this.insightsOpen = true;
+    this.insightsSelected = 0;
+  }
+
+  private openPreferences(): void {
+    this.activeMenu = null;
+    this.journeyOpen = false;
+    this.insightsOpen = false;
+    this.highlightsOpen = false;
+    this.helpOpen = false;
+    this.marksOpen = false;
+    this.picker = null;
+    this.quickfixOpen = false;
+    this.drawer = null;
+    this.prefsOpen = true;
+    this.prefsSelected = 0;
+  }
+
+  private renderPreferences(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const x0 = 1;
+    const innerW = Math.max(20, width - 2);
+    const y0 = startY;
+
+    for (let dy = 0; dy < bodyH; dy++) {
+      const y = y0 + dy;
+      buf.fillRow(y, " ", { fg: this.theme.fg });
+      buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border });
+      buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
+    }
+
+    buf.writeText(x0, y0, " ".repeat(innerW), { bg: this.theme.statusBg });
+    const customCount = this.config.permissions.filter((r) => !isCategoryPrefRule(r)).length;
+    const customTag = customCount > 0 ? `  ·  +${customCount} custom regex rule(s)` : "";
+    buf.writeText(
+      x0 + 1,
+      y0,
+      ` PREFERENCES · PERMISSION CATEGORIES (saved to config.toml)${customTag}`,
+      { fg: this.theme.accent, bg: this.theme.statusBg, bold: true },
+      innerW - 2,
+    );
+
+    const actionsY = y0 + 1;
+    if (actionsY < y0 + bodyH) {
+      buf.writeText(x0, actionsY, " ".repeat(innerW), { bg: this.theme.statusBg });
+      buf.writeText(
+        x0 + 1,
+        actionsY,
+        " [Enter / Space / ←→] Cycle (Ask / Auto-Allow / Block)   [r] Reset defaults   [o] Edit raw config.toml   [Esc] Back",
+        { fg: this.theme.muted, bg: this.theme.statusBg },
+        innerW - 2,
+      );
+    }
+
+    const sepY = y0 + 2;
+    if (sepY < y0 + bodyH) {
+      buf.writeText(x0 + 1, sepY, this.glyphs.horiz.repeat(Math.max(0, innerW - 2)), {
+        fg: this.theme.border,
+      });
+    }
+
+    this.prefsSelected = Math.max(
+      0,
+      Math.min(this.prefsSelected, PERMISSION_CATEGORIES.length - 1),
+    );
+    const listTop = y0 + 3;
+    const listH = Math.max(1, bodyH - 4);
+    const cardHeight = 3;
+    const maxVisible = Math.max(1, Math.floor(listH / cardHeight));
+    const scrollStart = Math.max(
+      0,
+      Math.min(
+        this.prefsSelected - Math.floor(maxVisible / 2),
+        Math.max(0, PERMISSION_CATEGORIES.length - maxVisible),
+      ),
+    );
+
+    let y = listTop;
+    for (let i = scrollStart; i < PERMISSION_CATEGORIES.length && y < listTop + listH; i++) {
+      const cat = PERMISSION_CATEGORIES[i]!;
+      const isSel = i === this.prefsSelected;
+      const rowBg = isSel ? this.theme.selectedBg : undefined;
+      const action = getPermissionCategoryAction(this.config.permissions, cat.id);
+      const badge =
+        action === "allow" ? "● AUTO-ALLOW" : action === "deny" ? "✕ BLOCK     " : "◐ ASK ME    ";
+      const badgeFg =
+        action === "allow"
+          ? this.theme.success
+          : action === "deny"
+            ? this.theme.error
+            : this.theme.warning;
+
+      if (isSel) {
+        for (let r = 0; r < cardHeight && y + r < listTop + listH; r++) {
+          buf.writeText(x0 + 1, y + r, " ".repeat(Math.max(0, innerW - 2)), { bg: rowBg });
+        }
+      }
+
+      buf.writeText(x0 + 2, y, isSel ? "▸" : " ", { fg: this.theme.accent, bg: rowBg, bold: true });
+      buf.writeText(x0 + 4, y, `[${badge}]`, { fg: badgeFg, bg: rowBg, bold: true });
+      buf.writeText(
+        x0 + 20,
+        y,
+        cat.label,
+        { fg: this.theme.fg, bg: rowBg, bold: true },
+        Math.max(10, innerW - 22),
+      );
+      y++;
+
+      if (y < listTop + listH) {
+        buf.writeText(x0 + 6, y, cat.description, { fg: this.theme.muted, bg: rowBg }, innerW - 8);
+        y++;
+      }
+      if (y < listTop + listH) {
+        buf.writeText(
+          x0 + 6,
+          y,
+          `Matches: ${cat.examples}`,
+          { fg: this.theme.muted, bg: rowBg, dim: true },
+          innerW - 8,
+        );
+        y++;
+      }
+    }
+
+    const footerY = y0 + bodyH - 1;
+    if (footerY > sepY) {
+      const cfgPath = this.configPath ?? getDefaultConfigPath();
+      buf.writeText(
+        x0 + 2,
+        footerY,
+        `Priority: Block > Ask Me > Auto-Allow  ·  Raw config: ${cfgPath}`,
+        { fg: this.theme.muted, dim: true },
+        innerW - 4,
+      );
+    }
+  }
+
+  private handlePreferencesKey(ev: KeyEvent): void {
+    if (ev.key === "escape" || ev.key === "q") {
+      this.prefsOpen = false;
+      return;
+    }
+    if (ev.key === "down" || ev.key === "j") {
+      this.prefsSelected = Math.min(PERMISSION_CATEGORIES.length - 1, this.prefsSelected + 1);
+      return;
+    }
+    if (ev.key === "up" || ev.key === "k") {
+      this.prefsSelected = Math.max(0, this.prefsSelected - 1);
+      return;
+    }
+    const cat = PERMISSION_CATEGORIES[this.prefsSelected];
+    if (cat && (ev.key === "enter" || ev.key === " " || ev.key === "right" || ev.key === "l")) {
+      const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
+      const next = cyclePermissionAction(cur, 1);
+      this.config.permissions = setPermissionCategoryAction(this.config.permissions, cat.id, next);
+      try {
+        saveConfig(this.config, this.configPath);
+      } catch {
+        // ignore read-only config dir
+      }
+      this.statusToast = `${cat.label} -> ${next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me"} (saved)`;
+      return;
+    }
+    if (cat && (ev.key === "left" || ev.key === "h")) {
+      const cur = getPermissionCategoryAction(this.config.permissions, cat.id);
+      const next = cyclePermissionAction(cur, -1);
+      this.config.permissions = setPermissionCategoryAction(this.config.permissions, cat.id, next);
+      try {
+        saveConfig(this.config, this.configPath);
+      } catch {
+        // ignore read-only config dir
+      }
+      this.statusToast = `${cat.label} -> ${next === "allow" ? "Auto-Allow" : next === "deny" ? "Block" : "Ask Me"} (saved)`;
+      return;
+    }
+    if (ev.key === "r") {
+      this.config.permissions = resetPermissionCategories(this.config.permissions);
+      try {
+        saveConfig(this.config, this.configPath);
+      } catch {
+        // ignore read-only config dir
+      }
+      this.statusToast = "Reset permission categories to defaults (custom regex rules preserved)";
+      return;
+    }
+    if (ev.key === "o") {
+      const cfgPath = this.configPath ?? getDefaultConfigPath();
+      try {
+        if (!existsSync(cfgPath)) saveConfig(this.config, cfgPath);
+      } catch {
+        // ignore
+      }
+      this.openInEditor(cfgPath);
+      this.config = loadConfig(cfgPath);
+      applyHighlights(this.getSession(), this.config.highlights);
+      this.statusToast = `Reloaded preferences from ${cfgPath}`;
+    }
+  }
+
+  private renderInsights(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
+    const session = this.getSession();
+    const report = buildSessionInsights(session, this.config, {
+      manualApprovals: this.manualApprovals,
+      pivotKeywords: this.config.journey.pivot_keywords,
+    });
+    this.lastInsights = report;
+
+    const x0 = 1;
+    const innerW = Math.max(20, width - 2);
+    const y0 = startY;
+
+    for (let dy = 0; dy < bodyH; dy++) {
+      const y = y0 + dy;
+      buf.fillRow(y, " ", { fg: this.theme.fg });
+      buf.setCell(0, y, this.glyphs.vert, { fg: this.theme.border });
+      buf.setCell(width - 1, y, this.glyphs.vert, { fg: this.theme.border });
+    }
+
+    buf.writeText(x0, y0, " ".repeat(innerW), { bg: this.theme.statusBg });
+    const tokLabel = `${(report.totalTokens / 1000).toFixed(1)}k tok`;
+    const peakLabel =
+      report.peakTurnInputTokens > 0
+        ? ` · peak ${Math.round(report.peakTurnInputTokens / 1000)}k in`
+        : "";
+    buf.writeText(
+      x0 + 1,
+      y0,
+      ` SESSION INSIGHTS (LOCAL · 0 TOKENS)  ·  ${report.insights.length} finding(s)  ·  ${tokLabel}${peakLabel}`,
+      { fg: this.theme.warning, bg: this.theme.statusBg, bold: true },
+      innerW - 2,
+    );
+
+    const actionsY = y0 + 1;
+    if (actionsY < y0 + bodyH) {
+      buf.writeText(x0, actionsY, " ".repeat(innerW), { bg: this.theme.statusBg });
+      buf.writeText(
+        x0 + 1,
+        actionsY,
+        " [Enter] Jump to turn   [a] Apply rule to config.toml   [y] Copy Markdown   [j] Design Journey   [Esc] Back",
+        { fg: this.theme.muted, bg: this.theme.statusBg },
+        innerW - 2,
+      );
+    }
+
+    const sepY = y0 + 2;
+    if (sepY < y0 + bodyH) {
+      buf.writeText(x0 + 1, sepY, this.glyphs.horiz.repeat(Math.max(0, innerW - 2)), {
+        fg: this.theme.border,
+      });
+    }
+
+    if (report.insights.length === 0) {
+      const msgY = y0 + 4;
+      if (msgY < y0 + bodyH) {
+        buf.writeText(
+          x0 + 3,
+          msgY,
+          "✓ No repetitive loops, permission fatigue, or token spikes detected in this session.",
+          { fg: this.theme.success, bold: true },
+          innerW - 6,
+        );
+      }
+      return;
+    }
+
+    this.insightsSelected = Math.max(
+      0,
+      Math.min(this.insightsSelected, report.insights.length - 1),
+    );
+    const listTop = y0 + 3;
+    const listH = Math.max(1, bodyH - 3);
+    const cardHeight = 4;
+    const maxVisible = Math.max(1, Math.floor(listH / cardHeight));
+    const scrollStart = Math.max(
+      0,
+      Math.min(
+        this.insightsSelected - Math.floor(maxVisible / 2),
+        Math.max(0, report.insights.length - maxVisible),
+      ),
+    );
+
+    let y = listTop;
+    for (let i = scrollStart; i < report.insights.length && y < listTop + listH; i++) {
+      const ins = report.insights[i]!;
+      const isSel = i === this.insightsSelected;
+      const rowBg = isSel ? this.theme.selectedBg : undefined;
+      const sevFg =
+        ins.severity === "high"
+          ? this.theme.error
+          : ins.severity === "medium"
+            ? this.theme.warning
+            : this.theme.accent;
+      const badge = `${ins.severity.toUpperCase()}·${ins.category.toUpperCase()}`;
+
+      if (isSel) {
+        for (let r = 0; r < cardHeight && y + r < listTop + listH; r++) {
+          buf.writeText(x0 + 1, y + r, " ".repeat(Math.max(0, innerW - 2)), { bg: rowBg });
+        }
+      }
+
+      buf.writeText(x0 + 2, y, isSel ? "▸" : "•", { fg: sevFg, bg: rowBg, bold: true });
+      buf.writeText(x0 + 4, y, `[${badge}]`, { fg: sevFg, bg: rowBg, bold: true });
+      buf.writeText(
+        x0 + 4 + badge.length + 3,
+        y,
+        ins.title,
+        { fg: this.theme.fg, bg: rowBg, bold: isSel },
+        Math.max(8, innerW - badge.length - 9),
+      );
+      y++;
+
+      if (y < listTop + listH) {
+        buf.writeText(
+          x0 + 4,
+          y,
+          `Observed: ${ins.evidence}`,
+          { fg: this.theme.muted, bg: rowBg },
+          innerW - 6,
+        );
+        y++;
+      }
+      if (y < listTop + listH) {
+        buf.writeText(
+          x0 + 4,
+          y,
+          `Next time: ${ins.recommendation}`,
+          { fg: this.theme.fg, bg: rowBg },
+          innerW - 6,
+        );
+        y++;
+      }
+      if (y < listTop + listH) {
+        if (ins.applyAction) {
+          buf.writeText(
+            x0 + 4,
+            y,
+            `[a] ${ins.applyAction.label}`,
+            { fg: this.theme.success, bg: rowBg, bold: true },
+            innerW - 6,
+          );
+        }
+        y++;
+      }
+    }
+  }
+
+  private handleInsightsKey(ev: KeyEvent): void {
+    const items = this.lastInsights?.insights ?? [];
+    if (ev.key === "escape" || ev.key === "q") {
+      this.insightsOpen = false;
+      return;
+    }
+    if (ev.key === "j" && !ev.shift) {
+      if (items.length > 0 && this.insightsSelected < items.length - 1) {
+        this.insightsSelected++;
+      }
+      return;
+    }
+    if (ev.key === "down") {
+      this.insightsSelected = Math.min(Math.max(0, items.length - 1), this.insightsSelected + 1);
+      return;
+    }
+    if (ev.key === "up" || ev.key === "k") {
+      this.insightsSelected = Math.max(0, this.insightsSelected - 1);
+      return;
+    }
+    if (ev.key === "J") {
+      this.insightsOpen = false;
+      this.openJourney();
+      return;
+    }
+    const sel = items[this.insightsSelected];
+    if (ev.key === "enter" && sel && sel.turnIndices.length > 0) {
+      this.insightsOpen = false;
+      this.jumpFromJourney(sel.turnIndices[0]!);
+      return;
+    }
+    if (ev.key === "a" && sel?.applyAction) {
+      const action = sel.applyAction;
+      if (action.kind === "add_permission") {
+        this.config.permissions.push(action.rule);
+        try {
+          saveConfig(this.config, this.configPath);
+        } catch {
+          // ignore read-only config dir
+        }
+        this.statusToast = `✓ Saved [[permissions]] rule "${action.rule.name}" to config.toml`;
+      } else if (action.kind === "add_highlight") {
+        this.config.highlights.push(action.rule);
+        applyHighlights(this.getSession(), this.config.highlights);
+        try {
+          saveConfig(this.config, this.configPath);
+        } catch {
+          // ignore read-only config dir
+        }
+        this.statusToast = `✓ Saved ★ highlight "${action.rule.name}" to config.toml`;
+      }
+      return;
+    }
+    if (ev.key === "y" && this.lastInsights) {
+      const md = formatInsightsMarkdown(this.lastInsights);
+      copyToClipboard(md);
+      this.statusToast = `✓ Copied Session Insights (${this.lastInsights.insights.length} finding(s)) to clipboard`;
+    }
+  }
+
+  private triggerContextHandoff(journeyOverride?: DesignJourney): void {
+    const session = this.getSession();
+    const annotations = this.state.annotationsBySession[session.sessionID] ?? {};
+    const journey =
+      journeyOverride ??
+      buildDesignJourney(session, annotations, this.config.journey.pivot_keywords);
+    const brief = buildContextHandoffPrompt(session, journey, { redact: false });
+    copyToClipboard(brief);
+    this.journeyOpen = false;
+
+    if (!this.readOnly && this.onNewSession) {
+      void Promise.resolve(this.onNewSession()).then((fresh) => {
+        if (fresh) {
+          this.loadSession(fresh);
+          this.inputBuffer = brief;
+          this.inputCursor = brief.length;
+          this.mode = "INSERT";
+          this.statusToast =
+            "✓ Started fresh session with Context Handoff brief (copied to clipboard — review & press Enter)";
+          this.renderIfMounted();
+        }
+      });
+    } else {
+      this.statusToast = `✓ Copied Context Handoff brief (${brief.length} chars) to clipboard`;
+    }
+  }
+
+  private copyPrDescription(journeyOverride?: DesignJourney): void {
+    const session = this.getSession();
+    const annotations = this.state.annotationsBySession[session.sessionID] ?? {};
+    const journey =
+      journeyOverride ??
+      buildDesignJourney(session, annotations, this.config.journey.pivot_keywords);
+    const prMd = buildPrDescription(session, journey, {
+      redact: true,
+      projectRoot: session.cwd,
+      redactPatterns: this.config.redact.patterns,
+    });
+    copyToClipboard(prMd);
+    this.statusToast = `✓ Copied PR description (${journey.milestones.length} decisions, ${journey.filesModified.length} files) to clipboard`;
+  }
+
+  /** Lightweight, read-only Quick-Peek viewer for any file created/modified in the session. */
+  private openFilePeek(explicitPath?: string): void {
+    const session = this.getSession();
+    const target = this.cachedLayout.focusTargets[this.focusedIdx];
+    const turn = target ? session.turns[target.turnIndex] : session.turns[session.turns.length - 1];
+    let filePath = explicitPath;
+    let fallbackOutput = "";
+
+    if (!filePath && turn) {
+      if ((target?.kind === "step" || target?.kind === "pinned") && target.stepID) {
+        const step = findStepById(turn.steps, target.stepID);
+        if (step) {
+          fallbackOutput = step.output;
+          if (step.input && typeof step.input === "object") {
+            const obj = step.input as Record<string, unknown>;
+            const raw = obj.file_path ?? obj.filePath ?? obj.path ?? obj.Path;
+            if (typeof raw === "string" && raw.trim()) {
+              filePath = raw.replace(/^"+|"+$/g, "").trim();
+            }
+          }
+        }
+      }
+      if (!filePath) {
+        const touched = getTurnTouchedFiles(turn);
+        filePath = touched[0];
+      }
+    }
+
+    if (!filePath) {
+      this.statusToast = "No modified or read file found on the focused turn";
+      return;
+    }
+
+    const fullPath = resolve(session.cwd || process.cwd(), filePath);
+    let content = "";
+    let sourceLabel = "disk";
+    if (existsSync(fullPath)) {
+      try {
+        content = readFileSync(fullPath, "utf8");
+      } catch (err) {
+        this.statusToast = `Cannot read ${filePath}: ${err instanceof Error ? err.message : String(err)}`;
+        return;
+      }
+    } else if (fallbackOutput) {
+      content = fallbackOutput;
+      sourceLabel = "transcript";
+    } else {
+      // Search session steps for captured content of this file (e.g. in offline --demo mode)
+      for (const t of session.turns) {
+        for (const s of t.steps) {
+          if (s.title.includes(filePath) && s.output) {
+            content = s.output;
+            sourceLabel = "transcript";
+          }
+        }
+      }
+      if (!content) {
+        this.statusToast = `File not found on disk: ${filePath}`;
+        return;
+      }
+    }
+
+    const rawLines = content.replace(/\r\n/g, "\n").split("\n");
+    const maxLines = 400;
+    const clipped = rawLines.slice(0, maxLines);
+    const numW = String(clipped.length).length;
+    const styled: StyledLine[] = clipped.map((line, i) => ({
+      text: `${String(i + 1).padStart(numW, " ")} │ ${line}`,
+      fg: this.theme.fg,
+    }));
+    if (rawLines.length > maxLines) {
+      styled.push({
+        text: `... (${rawLines.length - maxLines} more lines — press [o] to open full file in $EDITOR)`,
+        fg: this.theme.muted,
+      });
+    }
+
+    this.drawer = {
+      title: `Peek: ${filePath} (${sourceLabel})  [j/k] scroll  [d] diff  [o] $EDITOR  [Esc] close`,
+      lines: styled,
+      scroll: 0,
+      filePath,
+    };
   }
 
   private renderHighlights(buf: ScreenBuffer, startY: number, bodyH: number, width: number): void {
@@ -2697,6 +3341,14 @@ export class ThrydApp {
         this.openJourney();
         return;
       }
+      if (k === "i") {
+        this.openInsights();
+        return;
+      }
+      if (k === "p") {
+        this.openPreferences();
+        return;
+      }
       if (k === "c") {
         this.openTopMenu("commands");
         return;
@@ -2776,6 +3428,9 @@ export class ThrydApp {
         };
 
         if (ev.key === "y") {
+          const target = extractPermissionTarget(perm.tool, perm.input);
+          const trackKey = `${perm.tool}::${target}`;
+          this.manualApprovals[trackKey] = (this.manualApprovals[trackKey] ?? 0) + 1;
           this.backend?.sendPermissionResponse?.({
             requestID: perm.requestID,
             allow: true,
@@ -2862,6 +3517,14 @@ export class ThrydApp {
     }
 
     // Overlays
+    if (this.prefsOpen) {
+      this.handlePreferencesKey(ev);
+      return;
+    }
+    if (this.insightsOpen) {
+      this.handleInsightsKey(ev);
+      return;
+    }
     if (this.journeyOpen) {
       this.handleJourneyKey(ev);
       return;
@@ -3226,6 +3889,11 @@ export class ThrydApp {
       );
     } else if (ev.ctrl && ev.key === "u") {
       this.drawer.scroll = Math.max(0, this.drawer.scroll - 10);
+    } else if (ev.key === "o" && this.drawer.filePath) {
+      this.openInEditor(this.drawer.filePath);
+    } else if (ev.key === "d" && this.drawer.filePath) {
+      this.drawer = null;
+      this.openTurnDiffDrawer();
     }
   }
 
@@ -3321,6 +3989,11 @@ export class ThrydApp {
     }
     if (ev.key === "o" && entry?.filePath) {
       this.openInEditor(entry.filePath, entry.line);
+      return;
+    }
+    if ((ev.key === "v" || ev.key === "p") && entry?.filePath) {
+      this.quickfixOpen = false;
+      this.openFilePeek(entry.filePath);
     }
   }
 
@@ -3970,6 +4643,9 @@ export class ThrydApp {
       case "d":
         this.openTurnDiffDrawer();
         break;
+      case "p":
+        this.openFilePeek();
+        break;
       case "u":
         this.promptUndoTurn();
         break;
@@ -4494,6 +5170,51 @@ export class ThrydApp {
     this.initCollapseState();
   }
 
+  /**
+   * Incrementally refresh the displayed session in `--watch` live sidecar mode
+   * while preserving manual expand/collapse choices, scroll position, and open overlays.
+   */
+  updateWatchedSession(sess: ThreadSession): void {
+    const prevTurnIds = new Set(this.getSession().turns.map((t) => t.id));
+    const target = this.grouper.getSession();
+    target.turns = sess.turns;
+    target.totalUsage = sess.totalUsage;
+    target.totalCostUSD = sess.totalCostUSD;
+    target.model = sess.model || target.model;
+    applyHighlights(target, this.config.highlights);
+
+    for (const turn of target.turns) {
+      if (prevTurnIds.has(turn.id)) continue;
+      if (
+        !this.keepOpen &&
+        turn.status !== "running" &&
+        !this.manuallyExpandedTurnIDs.has(turn.id) &&
+        !shouldAutoExpandTurn(turn)
+      ) {
+        this.collapsedTurns.add(turn.id);
+      } else if (shouldAutoExpandTurn(turn) && !this.manuallyCollapsedTurnIDs.has(turn.id)) {
+        this.collapsedTurns.delete(turn.id);
+      }
+      if (turn.steps.some((s) => s.highlights.some((h) => h.bell))) {
+        sendNotification(`thryd watch alert on Turn #${turn.index + 1}`);
+      }
+    }
+
+    const loops = detectSessionLoops(target);
+    for (const alert of loops) {
+      const key = `${alert.kind}:${alert.target ?? ""}:${alert.turnIndices.length}`;
+      if (!this.seenLoopKeys.has(key)) {
+        this.seenLoopKeys.add(key);
+        this.statusToast = `⚠ ${alert.summary} (Alt+I: Insights)`;
+        break;
+      }
+    }
+    if (!this.followMode) {
+      this.hasNewActivity = true;
+    }
+    this.renderIfMounted();
+  }
+
   /** Execute a `:` command-line command. Public for testing. */
   executeCommand(rawCmd: string): void {
     const parts = rawCmd.trim().split(/\s+/);
@@ -4576,6 +5297,22 @@ export class ThrydApp {
       }
       case "journey":
         this.openJourney();
+        break;
+      case "insights":
+        this.openInsights();
+        break;
+      case "prefs":
+      case "preferences":
+        this.openPreferences();
+        break;
+      case "peek":
+        this.openFilePeek(arg || undefined);
+        break;
+      case "handoff":
+        this.triggerContextHandoff();
+        break;
+      case "pr":
+        this.copyPrDescription();
         break;
       case "highlights":
         this.highlightsOpen = true;

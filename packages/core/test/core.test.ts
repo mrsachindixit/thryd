@@ -7,27 +7,37 @@ import {
   type AgentEvent,
   TurnGrouper,
   applyHighlights,
+  buildContextHandoffPrompt,
   buildDesignJourney,
   buildJourneyLlmPrompt,
+  buildPrDescription,
   buildQuickfixList,
+  buildSessionInsights,
   createGitSnapshot,
+  detectSessionLoops,
+  evaluatePermissionPolicy,
   exportHtml,
   exportJourneyMarkdown,
   exportMarkdown,
   filterTurns,
+  formatInsightsMarkdown,
   formatStepSummary,
   fuzzyMatchTurns,
   gcGitSnapshots,
   getHighlightedSteps,
+  getPermissionCategoryAction,
   getPinnedSteps,
   getTreeDiff,
   groupEvents,
   parseCommandString,
   parseConfigToml,
   redactText,
+  resetPermissionCategories,
   resolveWindowsCmdShim,
   revertTurnDiff,
   searchTurns,
+  serializeConfigToml,
+  setPermissionCategoryAction,
   shouldAutoExpandTurn,
 } from "../src/index.js";
 
@@ -543,5 +553,150 @@ describe("@thryd/core", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("evaluates declarative [[permissions]] policy with deny > ask > allow priority and round-trips TOML", () => {
+    const toml = `
+[[permissions]]
+name = "Allow bash tests"
+action = "allow"
+match_tool = "Bash"
+pattern = "^(npm test|git)"
+
+[[permissions]]
+name = "Block force push"
+action = "deny"
+match_tool = "Bash"
+pattern = "git push --force"
+
+[[permissions]]
+name = "Ask on migrations"
+action = "ask"
+match_tool = "Edit|Write"
+pattern = "migrations/"
+`;
+    const cfg = parseConfigToml(toml);
+    expect(cfg.permissions).toHaveLength(3);
+
+    // Deny always beats allow even when both match (`git push --force` matches `^git`)
+    const blocked = evaluatePermissionPolicy(
+      "Bash",
+      { command: "git push --force origin main" },
+      cfg.permissions,
+    );
+    expect(blocked?.action).toBe("deny");
+
+    const allowed = evaluatePermissionPolicy("Bash", { command: "npm test" }, cfg.permissions);
+    expect(allowed?.action).toBe("allow");
+
+    const asked = evaluatePermissionPolicy(
+      "Edit",
+      { file_path: "db/migrations/001.sql" },
+      cfg.permissions,
+    );
+    expect(asked?.action).toBe("ask");
+
+    expect(evaluatePermissionPolicy("Bash", { command: "curl example.com" }, cfg.permissions)).toBe(
+      null,
+    );
+
+    const roundTripped = parseConfigToml(serializeConfigToml(cfg));
+    expect(roundTripped.permissions).toHaveLength(3);
+
+    // Human-friendly Preferences categories override safely and preserve custom rules
+    let prefs = setPermissionCategoryAction(cfg.permissions, "edits", "allow");
+    prefs = setPermissionCategoryAction(prefs, "sensitive", "deny");
+    expect(getPermissionCategoryAction(prefs, "edits")).toBe("allow");
+    expect(getPermissionCategoryAction(prefs, "sensitive")).toBe("deny");
+    expect(evaluatePermissionPolicy("Edit", { file_path: "src/app.ts" }, prefs)?.action).toBe(
+      "allow",
+    );
+    // Sensitive block still wins over Workspace Auto-Allow!
+    expect(
+      evaluatePermissionPolicy("Edit", { file_path: "db/migrations/002.sql" }, prefs)?.action,
+    ).toBe("deny");
+
+    // Resetting preset categories preserves all 3 user-defined custom rules
+    const reset = resetPermissionCategories(prefs);
+    expect(reset).toHaveLength(3);
+  });
+
+  it("detects loops, generates deterministic Session Insights, Context Handoff, and PR descriptions", () => {
+    const grouper = new TurnGrouper({ sessionID: "insights-s1", backend: "claude" });
+    for (let i = 1; i <= 3; i++) {
+      const turnID = `t${i}`;
+      grouper.push({
+        type: "UserPrompt",
+        turnID,
+        text: i === 1 ? "Fix parser bug in src/parser.ts" : `Instead try fix #${i}`,
+        timestamp: `2026-12-10T10:0${i}:00Z`,
+      });
+      grouper.push({
+        type: "ToolCall",
+        turnID,
+        stepID: `e${i}`,
+        tool: "Edit",
+        input: { file_path: "src/parser.ts" },
+      });
+      grouper.push({
+        type: "ToolCall",
+        turnID,
+        stepID: `b${i}`,
+        tool: "Bash",
+        input: { command: "javac Main.java" },
+      });
+      grouper.push({
+        type: "ToolResult",
+        turnID,
+        stepID: `b${i}`,
+        output: "Compile error",
+        isError: true,
+        exitCode: 1,
+      });
+      grouper.push({
+        type: "TurnCompleted",
+        turnID,
+        usage: { inputTokens: i === 3 ? 48_000 : 10_000, outputTokens: 400, cacheRead: 0 },
+        durationMs: 2000,
+      });
+    }
+
+    const session = grouper.getSession();
+    const loops = detectSessionLoops(session);
+    expect(loops.some((l) => l.kind === "edit-loop" && l.target === "src/parser.ts")).toBe(true);
+    expect(loops.some((l) => l.kind === "command-retry")).toBe(true);
+    expect(loops.some((l) => l.kind === "context-spike")).toBe(true);
+
+    const cfg = parseConfigToml("");
+    const report = buildSessionInsights(session, cfg, {
+      manualApprovals: { "Bash::javac Main.java": 3 },
+    });
+    expect(report.insights.some((i) => i.category === "loop")).toBe(true);
+    expect(
+      report.insights.some(
+        (i) => i.category === "permission" && i.applyAction?.kind === "add_permission",
+      ),
+    ).toBe(true);
+    expect(report.insights.some((i) => i.category === "context")).toBe(true);
+    expect(report.insights.some((i) => i.category === "prompting")).toBe(true);
+    expect(
+      report.insights.some(
+        (i) => i.category === "watchlist" && i.applyAction?.kind === "add_highlight",
+      ),
+    ).toBe(true);
+
+    const md = formatInsightsMarkdown(report);
+    expect(md).toContain("# Session Insights");
+
+    const journey = buildDesignJourney(session, { t2: "Keep parser zero-dependency" });
+    const handoff = buildContextHandoffPrompt(session, journey);
+    expect(handoff).toContain("Original Goal");
+    expect(handoff).toContain("Keep parser zero-dependency");
+    expect(handoff).toContain("src/parser.ts");
+
+    const pr = buildPrDescription(session, journey, { diffStat: " src/parser.ts | 10 +++++-----" });
+    expect(pr).toContain("## Summary");
+    expect(pr).toContain("## Key Decisions (Design Journey)");
+    expect(pr).toContain("## Verification");
   });
 });

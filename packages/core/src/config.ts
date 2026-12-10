@@ -32,10 +32,20 @@ export interface JourneyConfig {
   pivot_keywords: string[];
 }
 
+export type PermissionAction = "allow" | "deny" | "ask";
+
+export interface PermissionPolicyRule {
+  name: string;
+  action: PermissionAction;
+  match_tool?: string;
+  pattern: string;
+}
+
 export interface ThrydConfig {
   ui: UiConfig;
   keymap: Record<string, string>;
   highlights: HighlightRule[];
+  permissions: PermissionPolicyRule[];
   redact: RedactConfig;
   git: GitConfig;
   journey: JourneyConfig;
@@ -80,6 +90,7 @@ export const DEFAULT_CONFIG: ThrydConfig = {
       pin_when_collapsed: true,
     },
   ],
+  permissions: [],
   redact: {
     patterns: [
       "(?i)api[_-]?key[\"']?\\s*[:=]\\s*[\"']?[^\\s\"',}]+",
@@ -158,6 +169,7 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
   const gitRaw = (raw.git ?? {}) as Record<string, unknown>;
   const journeyRaw = (raw.journey ?? {}) as Record<string, unknown>;
   const highlightsRaw = Array.isArray(raw.highlights) ? raw.highlights : null;
+  const permissionsRaw = Array.isArray(raw.permissions) ? raw.permissions : null;
 
   const keymap: Record<string, string> = {};
   for (const [k, v] of Object.entries(keymapRaw)) {
@@ -180,6 +192,23 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
         }))
         .filter((h) => h.pattern.length > 0)
     : DEFAULT_CONFIG.highlights;
+
+  const permissions: PermissionPolicyRule[] = permissionsRaw
+    ? permissionsRaw
+        .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
+        .map((p) => {
+          const rawAct = typeof p.action === "string" ? p.action.toLowerCase() : "ask";
+          const action: PermissionAction =
+            rawAct === "allow" || rawAct === "deny" || rawAct === "ask" ? rawAct : "ask";
+          return {
+            name: typeof p.name === "string" ? p.name : `${action} rule`,
+            action,
+            match_tool: typeof p.match_tool === "string" ? p.match_tool : undefined,
+            pattern: typeof p.pattern === "string" ? p.pattern : "",
+          };
+        })
+        .filter((p) => p.pattern.length > 0)
+    : DEFAULT_CONFIG.permissions;
 
   const redactPatterns = Array.isArray(redactRaw.patterns)
     ? redactRaw.patterns.filter((p): p is string => typeof p === "string")
@@ -205,6 +234,7 @@ export function parseConfigToml(tomlText: string): ThrydConfig {
     },
     keymap,
     highlights,
+    permissions,
     redact: {
       patterns: redactPatterns,
     },
@@ -271,6 +301,15 @@ export function serializeConfigToml(config: ThrydConfig): string {
     lines.push(`pin_when_collapsed = ${Boolean(h.pin_when_collapsed)}`);
     if (h.auto_expand) lines.push("auto_expand = true");
     if (h.bell) lines.push("bell = true");
+    lines.push("");
+  }
+
+  for (const p of config.permissions) {
+    lines.push("[[permissions]]");
+    lines.push(`name = "${escapeTomlString(p.name)}"`);
+    lines.push(`action = "${escapeTomlString(p.action)}"`);
+    if (p.match_tool) lines.push(`match_tool = "${escapeTomlString(p.match_tool)}"`);
+    lines.push(`pattern = "${escapeTomlString(p.pattern)}"`);
     lines.push("");
   }
 

@@ -131,4 +131,23 @@ describe("thryd CLI", () => {
     const code = await runCli(["--backend", "bogus"]);
     expect(code).toBe(1);
   });
+
+  it("parses --watch and exports --export-pr Markdown cleanly", async () => {
+    expect(parseCliArgs(["--watch"]).watch).toBe(true);
+    expect(parseCliArgs(["-w", "session.jsonl"]).watch).toBe("session.jsonl");
+    expect(await runCli(["--watch", "nonexistent-thryd-watch-file.jsonl"])).toBe(1);
+
+    const dir = mkdtempSync(join(tmpdir(), "thryd-cli-pr-"));
+    try {
+      const prOut = join(dir, "pr.md");
+      const code = await runCli(["--demo", "--export-pr", prOut, "--redact"]);
+      expect(code).toBe(0);
+      const prMd = readFileSync(prOut, "utf8");
+      expect(prMd).toContain("## Summary");
+      expect(prMd).toContain("## Key Decisions (Design Journey)");
+      expect(prMd).toContain("src/auth/session.ts");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

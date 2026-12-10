@@ -504,4 +504,103 @@ describe("@thryd/tui", () => {
     ]);
     expect(app.getMode()).toBe("NORMAL");
   });
+
+  it("enforces [[permissions]] policies, opens Quick-Peek file preview (p), and renders actionable Session Insights (Alt+I)", () => {
+    const cfg = structuredClone(DEFAULT_CONFIG);
+    cfg.permissions = [
+      { name: "Allow tests", action: "allow", match_tool: "Bash", pattern: "^npm test" },
+      { name: "Block force push", action: "deny", match_tool: "Bash", pattern: "git push --force" },
+    ];
+    const responses: Array<{ requestID: string; allow: boolean }> = [];
+    const app = new ThrydApp({
+      config: cfg,
+      noColor: true,
+      backend: {
+        sendPrompt: () => undefined,
+        sendPermissionResponse: (d) => responses.push({ requestID: d.requestID, allow: d.allow }),
+        interrupt: () => undefined,
+        close: () => undefined,
+      },
+      nowMs: FIXED_NOW,
+    });
+
+    app.pushEvent({
+      type: "UserPrompt",
+      turnID: "t1",
+      text: "Edit src/auth/session.ts and run tests",
+      timestamp: "2026-12-10T10:00:00Z",
+    });
+    app.pushEvent({
+      type: "ToolCall",
+      turnID: "t1",
+      stepID: "s1",
+      tool: "Read",
+      input: { file_path: "src/auth/session.ts" },
+    });
+    app.pushEvent({
+      type: "ToolResult",
+      turnID: "t1",
+      stepID: "s1",
+      output: "export function refresh() { return true; }",
+      isError: false,
+    });
+    // Auto-allowed by [[permissions]]
+    app.pushEvent({
+      type: "PermissionAsk",
+      turnID: "t1",
+      stepID: "s2",
+      requestID: "req-allow",
+      tool: "Bash",
+      input: { command: "npm test" },
+    });
+    // Auto-denied by [[permissions]]
+    app.pushEvent({
+      type: "PermissionAsk",
+      turnID: "t1",
+      stepID: "s3",
+      requestID: "req-deny",
+      tool: "Bash",
+      input: { command: "git push --force" },
+    });
+    expect(responses).toEqual([
+      { requestID: "req-allow", allow: true },
+      { requestID: "req-deny", allow: false },
+    ]);
+
+    // Quick-Peek file viewer (p) falls back cleanly to transcript content & closes on Esc
+    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+    app.renderToBuffer(90, 24);
+    app.handleKey({ key: "p", ctrl: false, alt: false, shift: false, raw: "p" });
+    const peekScreen = app.renderToBuffer(90, 24).toPlainText();
+    expect(peekScreen).toContain("Peek: src/auth/session.ts");
+    expect(peekScreen).toContain("export function refresh()");
+    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+
+    // Session Insights overlay (Alt+I) opens cleanly
+    app.handleKey({ key: "i", ctrl: false, alt: true, shift: false, raw: "\x1bi" });
+    const insightsScreen = app.renderToBuffer(100, 24).toPlainText();
+    expect(insightsScreen).toContain("SESSION INSIGHTS");
+    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+
+    // Human-friendly Preferences View (Alt+P) cycles categories cleanly
+    app.handleKey({ key: "p", ctrl: false, alt: true, shift: false, raw: "\x1bp" });
+    const prefsBefore = app.renderToBuffer(100, 24).toPlainText();
+    expect(prefsBefore).toContain("PREFERENCES");
+    expect(prefsBefore).toContain("Read-only inspection");
+    expect(prefsBefore).toContain("ASK ME");
+    app.handleKey({ key: "enter", ctrl: false, alt: false, shift: false, raw: "\r" });
+    const prefsAfter = app.renderToBuffer(100, 24).toPlainText();
+    expect(prefsAfter).toContain("AUTO-ALLOW");
+    app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
+
+    // Per-turn token outlier badge surfaces on turns exceeding 35k input tokens
+    app.pushEvent({
+      type: "TurnCompleted",
+      turnID: "t1",
+      usage: { inputTokens: 48_000, outputTokens: 500, cacheRead: 0 },
+      durationMs: 1500,
+    });
+    const outlierScreen = app.renderToBuffer(100, 24).toPlainText();
+    expect(outlierScreen).toContain("48k tok");
+  });
 });

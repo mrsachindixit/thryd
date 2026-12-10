@@ -349,3 +349,115 @@ export function buildJourneyLlmPrompt(session: ThreadSession, journey: DesignJou
     .filter(Boolean)
     .join("\n");
 }
+
+/**
+ * Build a deterministic, un-spun Context Handoff brief from the Design Journey
+ * so a developer can reset a bloated/degraded context window into a fresh session
+ * without losing architectural decisions, constraints, or file state.
+ */
+export function buildContextHandoffPrompt(
+  session: ThreadSession,
+  journey: DesignJourney,
+  options: JourneyExportOptions = {},
+): string {
+  const clean = (t: string): string =>
+    options.redact
+      ? redactText(t, {
+          projectRoot: options.projectRoot ?? session.cwd,
+          patterns: options.redactPatterns,
+        })
+      : t;
+
+  const goal = journey.milestones[0]?.title ?? "(continue current work)";
+  const decisions = journey.milestones
+    .filter((m) => m.kind === "decision" || m.kind === "annotated" || Boolean(m.annotation))
+    .map((m) => `- [Turn #${m.turnIndex + 1}] ${clean(m.annotation || m.title)}`);
+  const blockers = journey.milestones
+    .filter((m) => m.kind === "blocker")
+    .map((m) => `- [Turn #${m.turnIndex + 1}] ${clean(m.summary)}`);
+
+  const lines: string[] = [
+    `Continuing work from session \`${clean(session.sessionID)}\` (fresh context handoff):`,
+    "",
+    `**Original Goal:** ${clean(goal)}`,
+  ];
+  if (decisions.length > 0) {
+    lines.push("", "**Key Decisions & Constraints (keep these intact):**", ...decisions);
+  }
+  if (journey.filesModified.length > 0) {
+    lines.push(
+      "",
+      `**Files Already Modified (${journey.filesModified.length}):** ${journey.filesModified.map((f) => `\`${clean(f)}\``).join(", ")}`,
+    );
+  }
+  if (blockers.length > 0) {
+    lines.push("", "**Issues / Dead Ends Already Encountered:**", ...blockers);
+  }
+  if (journey.testsPassed > 0 || journey.testsFailed > 0) {
+    lines.push(
+      "",
+      `**Latest Verification:** ${journey.testsPassed} passing test run(s), ${journey.testsFailed} failed run(s).`,
+    );
+  }
+  lines.push(
+    "",
+    "Please inspect the current files on disk before editing, keep the constraints above intact, and help with the next step:",
+  );
+  return lines.join("\n");
+}
+
+/**
+ * Build a ready-to-paste GitHub Pull Request description combining Design Journey,
+ * net modified files (plus optional git diff --stat), and verification status.
+ */
+export function buildPrDescription(
+  session: ThreadSession,
+  journey: DesignJourney,
+  options: JourneyExportOptions & { diffStat?: string } = {},
+): string {
+  const clean = (t: string): string =>
+    options.redact
+      ? redactText(t, {
+          projectRoot: options.projectRoot ?? session.cwd,
+          patterns: options.redactPatterns,
+        })
+      : t;
+
+  const goal = journey.milestones[0]?.title ?? "Session changes";
+  const outcome =
+    journey.milestones[journey.milestones.length - 1]?.summary ??
+    `Completed across ${journey.totalTurns} turn(s).`;
+
+  const lines: string[] = [
+    "## Summary",
+    "",
+    `- **Goal:** ${clean(goal)}`,
+    `- **Outcome:** ${clean(outcome)}`,
+    "",
+    "## Key Decisions (Design Journey)",
+    "",
+  ];
+  for (const m of journey.milestones) {
+    const note = m.annotation ? ` — _${clean(m.annotation)}_` : "";
+    lines.push(`- **${m.badge}** (Turn #${m.turnIndex + 1}): ${clean(m.title)}${note}`);
+  }
+  if (journey.filesModified.length > 0) {
+    lines.push("", "## Files Changed", "");
+    for (const f of journey.filesModified) {
+      lines.push(`- \`${clean(f)}\``);
+    }
+  }
+  if (options.diffStat?.trim()) {
+    lines.push("", "```text", clean(options.diffStat.trim()), "```");
+  }
+  lines.push("", "## Verification", "");
+  if (journey.testsPassed > 0) {
+    lines.push(`- [x] ${journey.testsPassed} test run(s) passed during session`);
+  } else {
+    lines.push("- [ ] Run test suite / verify changes locally");
+  }
+  if (journey.testsFailed > 0) {
+    lines.push(`- [x] ${journey.testsFailed} earlier failure(s) investigated during session`);
+  }
+  return `${lines.join("\n")}\n`;
+}
