@@ -23,7 +23,12 @@ Not everything in that stream matters equally. **Humans think in steps and stage
 
 `thryd` is a **front-end**, not a replacement: it drives your locally installed agent CLI without replacing your tools, MCP servers, `CLAUDE.md` / `GEMINI.md`, or authentication.
 
-**Custom Watchlist Highlights & Actionable Pins:** You can also define regex rules in `config.toml` for the exact terms, commands, test suites, error strings, or sensitive file paths (`migrations/`, `auth/`) that matter to *you*. Matching steps are **color-coded**, **pinned above the fold with `★`** so they stay visible even when the stage is collapsed, and **directly actionable** — press `Enter` (or click a pinned row) to open its full diff/stdout drawer immediately, jump between highlights across the session with **`]h` / `[h`**, set **`auto_expand = true`** on failure or high-risk rules so those turns open automatically while calm turns stay folded, `y` to yank, `|` to pipe output to a shell command, or `bell = true` for a terminal bell / OSC 9 desktop notification.
+**Custom Watchlist Highlights & Actionable Pins:** Define regex rules in `config.toml` (or live via **`★ Highlights`**) for the commands, test suites, errors, or sensitive file paths (`migrations/`, `auth/`) that matter to *you*. Matching steps are **color-coded**, **pinned above the fold with `★`**, and **directly actionable** — `Enter` opens the diff/stdout drawer, `p` quick-peeks the touched file, `]h`/`[h` jumps between hits, `auto_expand = true` opens errors automatically, `y` yanks, `|` pipes, and `bell = true` triggers an OSC 9 notification.
+
+**Beyond Folding — Decision History, Post-Session Coaching & Guardrails:** As a session grows, `thryd` stays useful locally without spending extra LLM tokens:
+- **Design Journey (`Journey` / `Alt+J`):** Distills key goals, pivots, blockers, and verified outcomes into a 2-way timeline — with 1-key **Context Handoff (`h`)** to reset bloated context and **PR Description export (`p` / `--export-pr`)**.
+- **Session Insights (`Insights` / `Alt+I`):** Deterministic post-session feedback flagging edit/retry loops, token spikes (`⚠ 48k tok`), repetitive approvals (1-key **`[a]`** to save a safe rule), **model-tier & task-scoping coaching**, and positive reinforcement when your pacing is clean.
+- **Human-Friendly Preferences (`Alt+P` / `:prefs`):** Plain-English permission categories (*Read-only*, *Tests*, *Builds*, *Edits*, *Sensitive*, *Destructive*) toggled between **`Auto-Allow` · `Ask Me` · `Block`** (saved straight to `config.toml`), so you skip approval fatigue without going YOLO.
 
 <p align="center">
   <img src="./docs/assets/hero-thread.svg" alt="thryd collapsible conversation view showing a collapsed turn with pinned edit and failing test, plus an expanded turn in Catppuccin Mocha TrueColor" width="100%" />
@@ -45,6 +50,9 @@ thryd --backend claude       # drives your installed Claude Code CLI
 thryd --backend pi           # drives your installed Pi Coding Agent CLI
 thryd --backend opencode     # drives your installed OpenCode CLI
 thryd --backend agy          # drives your installed Antigravity CLI (agy)
+
+# 3. Or keep typing in your native CLI and watch live read-only in a 2nd pane
+thryd --watch                # auto-tails your latest active CLI session live
 ```
 
 - **Optional Native Extensions (Pi & OpenCode — Beta):** If you prefer staying inside Pi or OpenCode's own TUI instead of launching `thryd`, you can install **`pi-thryd`** (`pi install npm:pi-thryd`) or **`opencode-thryd`** (`npm install opencode-thryd`) directly into those tools.
@@ -63,13 +71,13 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 
 | Feature | How to Use It (Menu / Mouse / Keys) | Why It Matters |
 | --- | --- | --- |
-| **Clickable IDE Menu Bar, Live Session Resume & CLI Switcher** | Top bar (`Sessions (N) │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit`) — click or **`Alt+S/J/L/C/M/T/V/H/Q`**; **`View▾ -> Switch CLI`** switches installed backends in-place | Everyday IDE ergonomics in the terminal: start a `+ New session` or resume past sessions for your active CLI live in one window (read-only from native CLI transcripts), toggle into the dedicated **Design Journey** view in 1 click, switch installed CLIs via `View▾`, run native commands (`/usage`, `/compact`), switch permission modes (`Ask` / `Auto-Edit` / `Plan`), and manage custom highlights. |
+| **Clickable IDE Menu Bar, Live Session Resume & CLI Switcher** | Top bar (`Sessions (N) │ Journey │ Insights │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit`) — click or **`Alt+S/J/I/L/C/M/P/T/V/H/Q`**; **`View▾ -> Switch CLI`** switches installed backends in-place | Everyday IDE ergonomics in the terminal: start a `+ New session` or resume past sessions for your active CLI live in one window (read-only from native CLI transcripts), open **Design Journey** or **Session Insights** in 1 click, switch installed CLIs via `View▾`, run native commands (`/usage`, `/compact`), switch permission modes (`Ask` / `Auto-Edit` / `Plan`) or **Preferences** (`Alt+P`), and manage custom highlights. |
 | **Custom Watchlist Highlights & Live Rule Manager** | Click **`★ Highlights`** (`Alt+L`) to add/delete rules live inside `thryd` (saved straight to `config.toml`), or edit `[[highlights]]` directly; `]h` / `[h`, `Enter`/click, `y`, `\|` on any `★` row | Instead of scrolling past 300 lines of logs to spot a failing test or a migration edit, critical steps stay color-coded and pinned right below `[+]`, failure rules can auto-expand their turn, and you can add new rules on the fly in seconds. |
 | **Deep Regex Search & Turn Filtering** | Click **`Search`** (`Ctrl+F` or `/`), `?`, `n`/`N`, `*`, `:filter <pattern>` (`:filter` clears) | Instead of losing command output once it scrolls off-screen or folds away, search spans every prompt, reply, thinking block, diff, and collapsed stdout — auto-expanding matching stages and re-collapsing cleanly when you move on. |
 | **Visual Scrollbar, Expanding Prompt Box, `@file` Autocomplete, Collapsible Replies & Copy/Paste** | Auto-expanding multi-line wrapped prompt box (`@file` workspace path autocomplete, `Shift+Enter`, `Ctrl+V` paste & preserved `Draft:` preview), **`Tab`** switches focus between Chat & Prompt (`Ctrl+↑`/`↓` jumps turns), clickable `▲ █ ▼` scrollbar, click `[−]`/`[+]` (or `←`/`→`) to fold both tool stages AND long `@agent` responses, live click-and-drag auto-copy, safe explicit exit (`Quit`, `Alt+Q`, `/q`, `/exit`, `Ctrl+D`, `:q`); optional Vim accelerators (`j`/`k`, `l`/`h`, `zM`/`zR`, `gg`/`G`) | Works intuitively on day one like a modern CLI/IDE (no horizontal prompt clipping, `@file` mentions, no accidental single-key exits, instant drag-to-copy) — while power users still get full home-row Vim navigation across 1,000-turn sessions. |
 | **Human-Friendly Preferences & Inline Permission Approvals** | **`Alt+P`** / `Mode▾ -> Preferences` (`:prefs`) to toggle 6 plain-English categories (`Auto-Allow` / `Ask Me` / `Block`) + `[o]` raw `config.toml` (`[[permissions]]`); inline `APPROVAL` card (`[y]` once · `[a]` session · `[n]` deny · `[d]` inspect) | Ends approval fatigue without going YOLO (`--dangerously-skip-permissions`): auto-allow local tests & read-only commands, auto-block destructive commands, keep `Ask Me` on sensitive paths, and retain full raw regex control. |
 | **Dedicated Design Journey, Context Handoff & PR Builder** | Click **`Journey`** (`Alt+J` / `:journey`), `a` notes, **`h` Context Handoff** (reset bloated context into a fresh session), **`p` Copy PR** / `--export-pr`, `e` export Markdown, configurable `[journey].pivot_keywords` | After a 30-turn session, `git diff` only shows *what* changed and asking the LLM to recap smooths over its own drift. `thryd` gives a local-first, non-LLM decision timeline — ready to hand off to a fresh session or paste into a PR. |
-| **Live Loop Detection, Token Outliers & Session Insights** | **`Alt+I`** / `Tools▾ -> Session Insights` (`:insights`) + automatic `⚠` loop alerts & per-turn token outlier badges (`⚠ 48k tok`) | Zero-token, evidence-backed session retro: flags spinning edit/failure loops, repeated manual approvals, context spikes, and frequent prompt pivots — with 1-key **`[a]`** to save suggested permission or highlight rules straight to `config.toml`. |
+| **Session Insights, Loop Alerts & Model-Tier Coach** | Click **`Insights`** (`Alt+I` / `:insights`) + live `⚠` loop toasts & per-turn token outlier badges (`⚠ 48k tok`) | Zero-token, evidence-backed post-session retro: flags edit/command loops, context spikes, repeated manual approvals (with 1-key **`[a]`** to save exact safe rules to `config.toml`), mid-session prompt pivots, **model-tier & task-scoping suggestions** (lighter models for small clean edits, Plan mode or stronger models for broad struggles), and praises well-scoped sessions. |
 | **Per-Turn Net Git Diff & Safe Undo** | `d` (net diff drawer for focused turn), `u` (conflict-checked revert with confirmation card), `:gc` (prune old snapshots) | Instead of reading 6 sequential `Edit` steps on the same file or risking your working tree with `git stash`, inspect the combined net diff of a whole turn and safely revert only that turn (refuses cleanly if later turns edited the same lines). |
 | **Quick-Peek File Viewer & Quickfix Drawer** | **`p`** on any step/turn (`v` in Quickfix/Journey, `:peek`), `Ctrl+G` / `:copen` (`o` -> `$EDITOR`, `d` -> diff, `Esc` closes) | Peek at any file the agent created or modified in a clean read-only numbered overlay without turning `thryd` into a heavy IDE clone — plus a Vim-style index of every touched file and failed command. |
 | **Live Sidecar Watch Mode (`--watch`)** | `thryd --watch` (auto-tails latest active `claude`/`opencode`/`pi`/`agy` session) or `thryd --watch path/to/session.jsonl` | Prefer running your native coding CLI directly in Pane 1? Tail its live transcript in Pane 2 with zero subprocess wrapping — keeping collapsible stages, `★` watchlist bells, loop alerts, and live Design Journey. |
@@ -97,7 +105,7 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 </tr>
 </table>
 
-### Sample Watchlist Configuration (`~/.config/thryd/config.toml`)
+### Sample Configuration (`~/.config/thryd/config.toml`)
 
 ```toml
 [ui]
@@ -127,23 +135,41 @@ match_tool = "Edit|Write"
 pattern = "(migrations/|auth/|schema\\.sql)"
 color = "yellow"
 pin_when_collapsed = true
+
+# Human-friendly permission policies (also toggleable visually via Alt+P / :prefs)
+# Priority: deny > ask > allow · chained shell commands never auto-allow
+[[permissions]]
+category = "readonly"
+action = "allow"
+
+[[permissions]]
+category = "tests"
+action = "allow"
+
+[[permissions]]
+category = "sensitive"
+action = "ask"
+
+[[permissions]]
+category = "destructive"
+action = "deny"
 ```
 
-See [fixtures/config.toml](./fixtures/config.toml) for the complete sample config (including `[redact]` patterns and `[keymap]` overrides).
+See [fixtures/config.toml](./fixtures/config.toml) for the complete sample config (including `[journey].pivot_keywords`, `[redact]` patterns, and `[keymap]` overrides).
 
 ### Keyboard & Menu Reference (`NORMAL` & `INSERT` Modes)
 
-*(Everything below is also 1 click away from the **Top Menu Bar**: `Sessions │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit` — or via **`Alt+S/J/L/C/M/T/V/H/Q`**, with `←`/`→` arrow cycling.)*
+*(Everything below is also 1 click away from the **Top Menu Bar**: `Sessions │ Journey │ Insights │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit` — or via **`Alt+S/J/I/L/C/M/P/T/V/H/Q`**, with `←`/`→` arrow cycling.)*
 
 | Keys | Action | Keys | Action |
 | --- | --- | --- | --- |
-| `Alt+S` / `L` / `C` / `M` | `Sessions` / `★ Highlights` / `Commands▾` / `Mode▾` | `Quit` / `Alt+Q` / `/q` / `/exit` / `Ctrl+D` / `:q` | Safe explicit exit (plus `q` in read-only `--view`) |
+| `Alt+J` / `Alt+I` / `Alt+P` | `Design Journey` / `Session Insights` / `Preferences` | `Quit` / `Alt+Q` / `/q` / `/exit` / `Ctrl+D` / `:q` | Safe explicit exit (plus `q` in read-only `--view`) |
+| `Alt+S` / `L` / `C` / `M` | `Sessions` / `★ Highlights` / `Commands▾` / `Mode▾` | `p` / `Ctrl+G` (`:copen`) | Quick-Peek modified file / Quickfix drawer (`o` -> `$EDITOR`) |
 | `Ctrl+F` · `/` / `?` / `n` / `N` | Deep regex search across prompts, replies & collapsed logs | `Ctrl+V` / Right-Click | Paste into prompt · Right-Click or `y` copies focused text |
 | `↑` / `↓` · `PageUp`/`Dn` · `j`/`k` | Move & scroll (plus clickable `▲ █ ▼` right scrollbar) | `d` / `u` | Per-turn net git diff / safe conflict-checked undo |
-| `→` / `←` · `Enter` · Click `[−]` | Expand / collapse tool stages AND `@agent` replies | `Ctrl+G` / `:copen` | Quickfix drawer (touched files & errors, `o` -> `$EDITOR`) |
-| `]h` / `[h` | Jump next / previous highlighted step (`★`) | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
-| `zM` / `zR` · `gg` / `G` | Collapse/expand all · first/latest turn | `y` / `Y` / `\| <cmd>` | Copy reply or Markdown / pipe output to shell command |
-| `:filter <re>` | Limit view to matching turns (`:filter` clears) | `Tab` / `i` / click prompt | Toggle focus cleanly between Chat & Prompt (`Ctrl+↑`/`↓` jumps turns) |
+| `→` / `←` · `Enter` · Click `[−]` | Expand / collapse tool stages AND `@agent` replies | `Ctrl+P` (`Tab`) | Fuzzy turn picker (`Tab` -> multi-backend sessions) |
+| `]h` / `[h` · `zM` / `zR` | Jump next/prev `★` highlight · collapse/expand all | `y` / `Y` / `\| <cmd>` | Copy reply or Markdown / pipe output to shell command |
+| `:filter <re>` · `:pr` / `:handoff` | Filter turns · copy PR description / fresh context handoff | `Tab` / `i` / click prompt | Toggle focus cleanly between Chat & Prompt (`Ctrl+↑`/`↓` jumps turns) |
 
 ---
 
@@ -152,20 +178,22 @@ See [fixtures/config.toml](./fixtures/config.toml) for the complete sample confi
 Want to feel how `thryd` works before connecting any live coding CLI or spending tokens? Launch the built-in interactive demo straight from any directory:
 
 ```bash
-# Instant interactive demo (multi-turn Claude session with subagents, ★ pins, & Design Journey)
+# Instant interactive demo (click Journey / Insights, or press Alt+P Preferences & p Quick-Peek)
 npx thryd-cli --demo
 
-# Preview the other 3 backend transcript shapes
+# Preview the other 3 backend transcript shapes (try --demo agy -> Insights for model-tier coaching)
 npx thryd-cli --demo agy
 npx thryd-cli --demo pi
 npx thryd-cli --demo opencode
 
-# Export the demo transcript (or its distilled PR Design Journey) with redaction
+# Export the demo transcript, Design Journey, or ready-to-paste PR description with redaction
 npx thryd-cli --demo --export thread.html --redact
 npx thryd-cli --demo --export-journey journey.md --redact
+npx thryd-cli --demo --export-pr pr.md --redact
 
-# Or inspect any existing local transcript read-only
+# Inspect any local transcript read-only, or tail an active CLI live in a second pane
 npx thryd-cli --view path/to/session.jsonl
+npx thryd-cli --watch
 ```
 
 *(If running from a local clone of this repo, substitute `node packages/cli/dist/thryd.bundle.cjs` for `npx thryd-cli` after `pnpm run build`.)*

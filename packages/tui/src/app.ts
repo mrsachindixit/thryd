@@ -59,6 +59,7 @@ import {
   getPermissionCategoryAction,
   getTreeDiff,
   getTurnTouchedFiles,
+  inferModelTier,
   isCategoryPrefRule,
   loadConfig,
   loadState,
@@ -169,6 +170,7 @@ interface UndoConfirmState {
 type TopMenuId =
   | "sessions"
   | "journey"
+  | "insights"
   | "search"
   | "highlights"
   | "commands"
@@ -1214,6 +1216,7 @@ export class ThrydApp {
     const entries: Array<{ id: TopMenuId; label: string }> = [
       { id: "sessions", label: sessCount > 0 ? `Sessions (${sessCount})` : "Sessions" },
       { id: "journey", label: "Journey" },
+      { id: "insights", label: "Insights" },
       { id: "search", label: "Search" },
       { id: "highlights", label: `${this.glyphs.star} Highlights` },
       { id: "commands", label: `Commands${downCaret}` },
@@ -1234,6 +1237,7 @@ export class ThrydApp {
         (this.activeMenu && this.activeMenu.id === item.id) ||
         (item.id === "sessions" && this.picker?.kind === "sessions") ||
         (item.id === "journey" && this.journeyOpen) ||
+        (item.id === "insights" && this.insightsOpen) ||
         (item.id === "search" && this.mode === "SEARCH") ||
         (item.id === "highlights" && this.highlightsOpen) ||
         (item.id === "help" && this.helpOpen);
@@ -1241,6 +1245,7 @@ export class ThrydApp {
       const colorMap: Record<TopMenuId, string> = {
         sessions: this.theme.accent,
         journey: this.theme.menuCommands,
+        insights: this.theme.success,
         search: this.theme.menuSearch,
         highlights: this.theme.warning,
         commands: this.theme.menuCommands,
@@ -1562,6 +1567,8 @@ export class ThrydApp {
     if (id === "sessions") {
       this.activeMenu = null;
       this.journeyOpen = false;
+      this.insightsOpen = false;
+      this.prefsOpen = false;
       this.highlightsOpen = false;
       this.picker = { kind: "sessions", query: "", selected: 0 };
       return;
@@ -1575,9 +1582,19 @@ export class ThrydApp {
       }
       return;
     }
+    if (id === "insights") {
+      if (this.insightsOpen) {
+        this.insightsOpen = false;
+      } else {
+        this.openInsights();
+      }
+      return;
+    }
     if (id === "search") {
       this.activeMenu = null;
       this.journeyOpen = false;
+      this.insightsOpen = false;
+      this.prefsOpen = false;
       this.highlightsOpen = false;
       this.mode = "SEARCH";
       this.searchBackward = false;
@@ -1587,6 +1604,8 @@ export class ThrydApp {
     if (id === "highlights") {
       this.activeMenu = null;
       this.journeyOpen = false;
+      this.insightsOpen = false;
+      this.prefsOpen = false;
       this.highlightsOpen = !this.highlightsOpen;
       this.highlightForm = null;
       return;
@@ -1594,6 +1613,8 @@ export class ThrydApp {
     if (id === "help") {
       this.activeMenu = null;
       this.journeyOpen = false;
+      this.insightsOpen = false;
+      this.prefsOpen = false;
       this.highlightsOpen = false;
       this.helpOpen = !this.helpOpen;
       return;
@@ -1608,6 +1629,9 @@ export class ThrydApp {
       return;
     }
     this.highlightsOpen = false;
+    this.insightsOpen = false;
+    this.prefsOpen = false;
+    this.journeyOpen = false;
     const hit = this.menuBarHitboxes.find((h) => h.id === id);
     const items = this.buildDropdownItems(id);
     const boxW = Math.min(this.width - 4, id === "commands" ? 64 : 50);
@@ -2069,8 +2093,18 @@ export class ThrydApp {
 
   private getNavigableTopMenus(): TopMenuId[] {
     return this.readOnly
-      ? ["sessions", "journey", "highlights", "commands", "tools", "view", "help"]
-      : ["sessions", "journey", "highlights", "commands", "mode", "tools", "view", "help"];
+      ? ["sessions", "journey", "insights", "highlights", "commands", "tools", "view", "help"]
+      : [
+          "sessions",
+          "journey",
+          "insights",
+          "highlights",
+          "commands",
+          "mode",
+          "tools",
+          "view",
+          "help",
+        ];
   }
 
   private cycleTopMenu(current: TopMenuId, dir: 1 | -1): void {
@@ -2081,6 +2115,8 @@ export class ThrydApp {
     this.picker = null;
     this.journeyOpen = false;
     this.journeyNoteInput = null;
+    this.insightsOpen = false;
+    this.prefsOpen = false;
     this.highlightsOpen = false;
     this.highlightForm = null;
     this.helpOpen = false;
@@ -2696,10 +2732,13 @@ export class ThrydApp {
       report.peakTurnInputTokens > 0
         ? ` · peak ${Math.round(report.peakTurnInputTokens / 1000)}k in`
         : "";
+    const modelLabel = session.model
+      ? `  ·  ${session.model} [${inferModelTier(session.model)}]`
+      : "";
     buf.writeText(
       x0 + 1,
       y0,
-      ` SESSION INSIGHTS (LOCAL · 0 TOKENS)  ·  ${report.insights.length} finding(s)  ·  ${tokLabel}${peakLabel}`,
+      ` SESSION INSIGHTS (LOCAL · 0 TOKENS)${modelLabel}  ·  ${report.insights.length} finding(s)  ·  ${tokLabel}${peakLabel}`,
       { fg: this.theme.warning, bg: this.theme.statusBg, bold: true },
       innerW - 2,
     );
@@ -2710,7 +2749,7 @@ export class ThrydApp {
       buf.writeText(
         x0 + 1,
         actionsY,
-        " [Enter] Jump to turn   [a] Apply rule to config.toml   [y] Copy Markdown   [J] Design Journey   [Esc] Back",
+        " [Enter] Jump  [a] Apply rule  [y] Copy .md  [J] Journey  [←/→] Menus  [Esc] Back",
         { fg: this.theme.muted, bg: this.theme.statusBg },
         innerW - 2,
       );
@@ -2827,6 +2866,14 @@ export class ThrydApp {
     const items = this.lastInsights?.insights ?? [];
     if (ev.key === "escape" || ev.key === "q") {
       this.insightsOpen = false;
+      return;
+    }
+    if (ev.key === "left") {
+      this.cycleTopMenu("insights", -1);
+      return;
+    }
+    if (ev.key === "right") {
+      this.cycleTopMenu("insights", 1);
       return;
     }
     if (ev.key === "j" && !ev.shift) {
