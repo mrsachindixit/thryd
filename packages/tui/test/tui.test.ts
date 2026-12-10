@@ -611,6 +611,11 @@ describe("@thryd/tui", () => {
       expect(bigScreen).toContain("Peek: huge.log");
       app.handleKey({ key: "escape", ctrl: false, alt: false, shift: false, raw: "\x1b" });
 
+      // Quick-Peek blocks path traversal outside the workspace root
+      app.executeCommand("peek ../outside-secret.txt");
+      const outsideScreen = app.renderToBuffer(90, 24).toPlainText();
+      expect(outsideScreen).not.toContain("Peek: ../outside-secret.txt");
+
       // Session Insights overlay (Alt+I) opens cleanly
       app.handleKey({ key: "i", ctrl: false, alt: true, shift: false, raw: "\x1bi" });
       const insightsScreen = app.renderToBuffer(100, 24).toPlainText();

@@ -59,7 +59,7 @@ refreshPromise lock. All 14 auth tests pass.
 
 ```text
 ┌─ thryd ─────────────────────────────────────── backend: claude · main* ─┐  ◄── ① Active backend + git branch & dirty marker
-│  Sessions (4) │ Journey │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit │  ◄── ② Clickable IDE Menu Bar (Alt+S/J/L/C/M/T/V/H/Q + ←/→)
+│  Sessions (4) │ Journey │ Insights │ Search │ ★ Highlights │ Commands▾ │ Mode▾ │ Tools▾ │ View▾ │ Help │ Quit │  ◄── ② Clickable IDE Menu Bar (Alt+S/J/I/L/C/M/P/T/V/H/Q + ←/→)
 │  @you · 2m ago                                                          │  ◄── ③ Top-level prompt
 │  Fix the 401 token refresh race condition in src/auth/session.ts        │
 │  │                                                                      │
@@ -74,7 +74,7 @@ refreshPromise lock. All 14 auth tests pass.
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to start a `+ New session` or live-resume past sessions for your active CLI, **`Journey`** (`Alt+J`) for the dedicated 2-way **Design Journey** timeline, **`Search`** (`Ctrl+F`) for deep regex search, **`★ Highlights`** (`Alt+L`) to add/delete custom highlight rules live inside `thryd`, **`Commands▾`** (`Alt+C`) for native CLI commands (`/usage`, `/compact`, `/review`), **`Mode▾`** (`Alt+M`) to switch permission modes (`Ask` / `Auto-Edit` / `Plan` / `Auto`), **`Tools▾`** (`Alt+T`) for copy/diff/undo/export/quickfix/`Open native <cli>`, **`View▾`** (`Alt+V`) to switch installed CLIs (`Switch CLI`), pick any of 7 built-in IDE themes, fold responses, or toggle drag-select mode, or **`Help`** / **`Quit`** (`/q`, `/exit`, `Alt+Q`, `Ctrl+D`; plus `←`/`→` arrow cycling across the entire bar).
+- **IDE-style Top Menu Bar:** click **`Sessions (N)`** (`Alt+S`) to start a `+ New session` or live-resume past sessions for your active CLI, **`Journey`** (`Alt+J`) for the dedicated 2-way **Design Journey** timeline (with `[h]` Context Handoff and `[p]` PR Description builder), **`Insights`** (`Alt+I`) for deterministic session analytics, loop warnings, and 1-key permission suggestions, **`Search`** (`Ctrl+F`) for deep regex search, **`★ Highlights`** (`Alt+L`) to add/delete custom highlight rules live inside `thryd`, **`Commands▾`** (`Alt+C`) for native CLI commands (`/usage`, `/compact`, `/review`), **`Mode▾`** (`Alt+M`) to switch permission modes (`Ask` / `Auto-Edit` / `Plan` / `Auto`) or open **`Preferences...`** (`Alt+P`) for plain-English permission categories, **`Tools▾`** (`Alt+T`) for copy/diff/undo/export/quickfix (with `p` Quick-Peek file viewer)/`Open native <cli>`, **`View▾`** (`Alt+V`) to switch installed CLIs (`Switch CLI`), pick any of 7 built-in IDE themes, fold responses, or toggle drag-select mode, or **`Help`** / **`Quit`** (`/q`, `/exit`, `Alt+Q`, `Ctrl+D`; plus `←`/`→` arrow cycling across the entire bar).
 - **Visual Scrollbar & Collapsible Replies:** whenever a conversation exceeds the viewport, an interactive **`▲ █ ▼`** scrollbar appears on the right border; clicking `[−]`/`[+]` on any `@agent` header (or pressing `←`/`→`/`Enter`) collapses/expands long replies just like tool stages.
 - **Live Drag-to-Copy & Expanding Prompt Box:** click-and-drag directly over text highlights in selection blue and auto-copies to your OS clipboard on release without triggering fold; `Ctrl+V` or Right-Click pastes into the auto-expanding multi-line prompt box (with `@file` workspace autocomplete and `Tab` chat/prompt focus toggling); `View▾ -> Mouse: Drag-Select Text` (or `Shift+Drag`) provides a native terminal fallback.
 - **Live execution:** running turns show an animated spinner (`⠋ Waiting for claude...` -> `⠋ Step 3: Edit src/auth/session.ts...`) and auto-collapse on completion unless `--keep-open` is set or a matched highlight rule has `auto_expand = true`.
@@ -170,9 +170,40 @@ pin_when_collapsed = true
 auto_expand = true
 ```
 
+```toml
+# Human-friendly permission categories (editable visually via Alt+P / :prefs)
+# Safety invariants: deny > ask > allow; chained shell commands never auto-allow;
+# sensitive paths (.env, ~/.ssh, credentials) & destructive commands stay guarded by default.
+[[permissions]]
+category = "readonly"
+action = "allow"      # allow | ask | deny
+
+[[permissions]]
+category = "tests"
+action = "allow"
+
+[[permissions]]
+category = "sensitive"
+action = "ask"
+
+[[permissions]]
+category = "destructive"
+action = "ask"
+```
+
 ---
 
-## 4. Per-CLI Deep Dive & Setup
+## 4. Per-CLI Deep Dive, Sidecar Watch Mode & Setup
+
+### Live Sidecar Watch Mode (`thryd --watch`)
+Prefer typing inside native `claude`, `opencode`, `pi`, or `agy` in one terminal pane while keeping a live collapsible overview in a second pane? Run:
+
+```bash
+thryd --watch                         # auto-detects and follows your most recent native session
+thryd --watch /path/to/session.jsonl  # tail a specific JSONL transcript live (read-only)
+```
+
+Watch Mode stays strictly read-only — you still get collapsible stages, `★` watchlist pins, **Design Journey** (`Alt+J`), **Session Insights** (`Alt+I`), **Quick-Peek** (`p`), and regex search (`/`) updating live as the native CLI writes to disk.
 
 ### Claude Code (`@thryd/adapter-claude`)
 - **Protocol:** Spawns `claude -p --output-format stream-json --input-format stream-json --verbose --permission-prompt-tool stdio --include-partial-messages --forward-subagent-text`.
@@ -200,7 +231,7 @@ Typing `/` in `INSERT` mode opens a live-filtered autocomplete menu (`↑`/`↓`
 | Type | Examples | Behavior in `INSERT` Mode |
 | --- | --- | --- |
 | **Native CLI commands & custom skills** | `/help`, `/compact`, `/clear`, `/review`, `/cost`, `.claude/commands/*`, `SKILL.md` | Forwarded directly to the active coding CLI (`claude`, `agy`, `pi`, `opencode`) — never stolen by `thryd`. |
-| **`thryd` UI & session controls** | `/thryd-help`, `/thryd-theme nord`, `/thryd-sessions`, `/thryd-export out.md`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit` | Handled locally by `thryd` (same as `:help`, `:theme`, `:q` — zero tokens spent). |
+| **`thryd` UI & session controls** | `/thryd-help`, `/thryd-theme nord`, `/thryd-sessions`, `/thryd-prefs`, `/thryd-insights`, `/thryd-handoff`, `/thryd-pr`, `/thryd-export out.md`, `/thryd-filter`, `/thryd-files`, `/thryd-marks`, `/thryd-gc`, `/thryd-quit` | Handled locally by `thryd` (same as `:help`, `:prefs`, `:insights`, `:q` — zero tokens spent). |
 | **Host interactive setup dialogs** | `/plugin`, `/mcp`, `/login`, `/config`, `/permissions`, `/hooks` | Seamless TTY hand-off: `thryd` suspends its screen, hands your terminal straight to the native CLI (also via `Tools▾ -> Open native <cli>`), and restores your conversation when you exit back. |
 
 *(In `NORMAL` mode, `/` starts Vim-style deep regex search across prompts, replies, thinking, and collapsed steps. Tip: hold `Shift` while dragging with your mouse to select/copy terminal text, or press `y` to yank cleanly!)*

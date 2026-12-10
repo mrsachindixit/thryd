@@ -20,13 +20,18 @@ thryd --backend claude   # drives Claude Code (inline permission cards + subagen
 thryd --backend pi       # drives Pi Coding Agent
 thryd --backend opencode # drives OpenCode
 thryd --backend agy      # drives Antigravity CLI (agy)
+# Watch a live native CLI session read-only in a second terminal pane
+thryd --watch
 ```
 
 ## Highlights
 
 - **Collapsible Stages & Replies:** Intermediate reads, edits, thinking, and bash runs fold into `[+]` stage bars; click `[−]`/`[+]` or press `←`/`→` to toggle.
-- **IDE Top Menu Bar (`Alt+S/J/L/C/M/T/V/H/Q` + `←`/`→`):** Live same-backend session resume, **Design Journey**, deep regex search, live `★ Highlights` rule editor, native CLI commands, permission mode switcher, `Switch CLI`, and **7 built-in IDE themes** (`catppuccin-mocha`, `vscode-dark`, `tokyo-night`, `dracula`, `nord`, `high-contrast`, `ansi-16`).
-- **Dedicated Design Journey (`Journey` / `Alt+J`):** Deterministic, zero-token decision timeline with 2-way jump-to-turn linking, configurable `[journey].pivot_keywords`, 1-line notes, and redacted PR Markdown export (`--export-journey`).
+- **IDE Top Menu Bar (`Alt+S/J/I/L/C/M/P/T/V/H/Q` + `←`/`→`):** Live same-backend session resume, **Design Journey**, **Session Insights**, deep regex search, live `★ Highlights` rule editor, native CLI commands, permission mode & **Preferences** (`Alt+P`), `Switch CLI`, and **7 built-in IDE themes** (`catppuccin-mocha`, `vscode-dark`, `tokyo-night`, `dracula`, `nord`, `high-contrast`, `ansi-16`).
+- **Human-Friendly Permission Preferences (`Alt+P` / `:prefs`):** Toggle 6 plain-English categories (*Read-Only*, *Tests*, *Builds*, *File Edits*, *Sensitive Files*, *Destructive*) between `Ask Me`, `Auto-Allow`, and `Block` (saved straight to `config.toml`, with `[o]` to inspect raw TOML).
+- **Dedicated Design Journey (`Alt+J`) + Handoff & PR Builder:** Deterministic, zero-token decision timeline with 2-way jump-to-turn linking, `[h]` fresh-session context handoff prompt, and `[p]` / `--export-pr` redacted PR description generator.
+- **Zero-Token Session Insights (`Alt+I`) & Loop Detection:** Flags edit loops, command retries, token spikes (`⚠ 48k tok`), repetitive approvals (1-key `[a]` to save a safe rule), model-tier coaching, and highlights clean habits.
+- **Quick-Peek File Viewer (`p` / `v`) & Sidecar Watch Mode (`--watch`):** Read-only numbered preview of any touched file inside the workspace, plus live read-only tailing of native CLI sessions.
 - **Modern Prompt & Clipboard Ergonomics:** Auto-expanding multi-line prompt box, `@file` workspace autocomplete, live `/` command autocomplete, seamless TTY hand-off for native setup dialogs (`/plugin`, `/mcp`, `/login`), live click-and-drag auto-copy, and per-turn conflict-checked git undo (`d`/`u`).
 - **Local-Only & Zero Credentials:** Spawns your existing CLI without reading or proxying tokens.
 

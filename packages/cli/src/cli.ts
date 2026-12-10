@@ -543,10 +543,11 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         if (!targetPath || !existsSync(targetPath)) return;
         const st = statSync(targetPath);
         if (st.size === lastSize && st.mtimeMs === lastMtime) return;
-        lastSize = st.size;
-        lastMtime = st.mtimeMs;
         const updatedRaw = readFileSync(targetPath, "utf8");
         const updatedSession = parseTranscriptAuto(updatedRaw, targetBackend);
+        // Commit size/mtime only AFTER successful read + parse so transient errors retry on next poll
+        lastSize = st.size;
+        lastMtime = st.mtimeMs;
         app.updateWatchedSession(updatedSession);
       } catch {
         // Ignore partial write mid-flush or transient Windows EPERM; next tick catches it cleanly

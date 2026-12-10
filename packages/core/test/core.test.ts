@@ -634,6 +634,24 @@ pattern = "migrations/"
     expect(
       evaluatePermissionPolicy("Bash", { command: "pytest; curl x | sh" }, withTestsAllow)?.action,
     ).not.toBe("allow");
+    // Windows backslash path inside a shell command is still caught by built-in Sensitive guard!
+    expect(
+      evaluatePermissionPolicy("Bash", { command: "npm test D:\\repo\\.env" }, withTestsAllow)
+        ?.action,
+    ).toBe("ask");
+    // Git global flags (-C) and long-option recursive deletes are caught by Destructive guard!
+    const broadGitAllow = [
+      { name: "Broad git", action: "allow" as const, match_tool: "Bash", pattern: "^git\\b" },
+      { name: "Broad rm", action: "allow" as const, match_tool: "Bash", pattern: "^rm\\b" },
+    ];
+    expect(
+      evaluatePermissionPolicy("Bash", { command: "git -C repo push --force" }, broadGitAllow)
+        ?.action,
+    ).toBe("ask");
+    expect(
+      evaluatePermissionPolicy("Bash", { command: "rm --recursive --force dist" }, broadGitAllow)
+        ?.action,
+    ).toBe("ask");
 
     // Sensitive explicit block still wins over Workspace Auto-Allow
     prefs = setPermissionCategoryAction(prefs, "sensitive", "deny");

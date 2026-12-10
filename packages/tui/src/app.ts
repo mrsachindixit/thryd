@@ -6,12 +6,13 @@ import {
   openSync,
   readFileSync,
   readSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   type AgentEvent,
   type BackendName,
@@ -399,6 +400,7 @@ export class ThrydApp {
   private activeMenu: ActiveDropdownMenu | null = null;
   private menuBarHitboxes: Array<{ id: TopMenuId; x0: number; x1: number }> = [];
   private sessionAllowedTools = new Set<string>();
+  private sessionAllowedExact = new Set<string>();
 
   // Runtime
   private host: TerminalHost | null = null;
@@ -605,7 +607,16 @@ export class ThrydApp {
       };
 
       // 1. Evaluate declarative [[permissions]] policy (deny > ask > allow)
+      const exactKey = JSON.stringify([
+        event.tool,
+        extractPermissionTarget(event.tool, event.input),
+      ]);
       const policy = evaluatePermissionPolicy(event.tool, event.input, this.config.permissions);
+      const isImplicitDefaultAsk =
+        policy?.action === "ask" && policy.rule.name.endsWith(":default");
+      const allowedBySession =
+        (policy?.action !== "ask" && this.sessionAllowedTools.has(event.tool)) ||
+        (isImplicitDefaultAsk && this.sessionAllowedExact.has(exactKey));
       if (policy?.action === "deny") {
         this.backend?.sendPermissionResponse?.({
           requestID: event.requestID,
@@ -614,10 +625,7 @@ export class ThrydApp {
         });
         removeQueued();
         this.statusToast = `⛔ Blocked by policy "${policy.rule.name}" (${event.tool})`;
-      } else if (
-        policy?.action === "allow" ||
-        (policy?.action !== "ask" && this.sessionAllowedTools.has(event.tool))
-      ) {
+      } else if (policy?.action === "allow" || allowedBySession) {
         this.backend?.sendPermissionResponse?.({
           requestID: event.requestID,
           allow: true,
@@ -2651,8 +2659,10 @@ export class ThrydApp {
         if (existsSync(cfgPath)) {
           const parsed = parseConfigToml(readFileSync(cfgPath, "utf8"));
           this.config = parsed;
+          this.theme = resolveTheme(this.config.ui.theme, this.noColor);
+          this.keepOpen = !this.config.ui.auto_collapse;
           applyHighlights(this.getSession(), this.config.highlights);
-          this.statusToast = `Reloaded preferences from ${cfgPath}`;
+          this.statusToast = `Reloaded preferences & theme from ${cfgPath}`;
         }
       } catch (err) {
         // Never silently fall back to defaults and risk overwriting the user's custom rules!
@@ -2985,13 +2995,27 @@ export class ThrydApp {
       return;
     }
 
-    const fullPath = resolve(session.cwd || process.cwd(), filePath);
+    const workspaceRoot = resolve(session.cwd || process.cwd());
+    const fullPath = resolve(workspaceRoot, filePath);
     let content = "";
     let sourceLabel = "disk";
     let truncatedBytes = false;
     let totalFileBytes = 0;
     const MAX_PEEK_BYTES = 256 * 1024;
     if (existsSync(fullPath)) {
+      // Confine disk previews to the active workspace root (prevents untrusted transcripts reading outside files)
+      try {
+        const realRoot = existsSync(workspaceRoot) ? realpathSync(workspaceRoot) : workspaceRoot;
+        const realTarget = realpathSync(fullPath);
+        const rel = relative(realRoot, realTarget);
+        if (rel.startsWith("..") || isAbsolute(rel)) {
+          this.statusToast = `Quick-Peek blocked outside workspace: ${filePath}`;
+          return;
+        }
+      } catch {
+        this.statusToast = `Quick-Peek blocked: cannot verify workspace boundary for ${filePath}`;
+        return;
+      }
       try {
         const st = statSync(fullPath);
         totalFileBytes = st.size;
@@ -3025,14 +3049,18 @@ export class ThrydApp {
         return;
       }
     } else if (fallbackOutput) {
-      content = fallbackOutput;
+      totalFileBytes = Buffer.byteLength(fallbackOutput, "utf8");
+      truncatedBytes = fallbackOutput.length > MAX_PEEK_BYTES;
+      content = truncatedBytes ? fallbackOutput.slice(0, MAX_PEEK_BYTES) : fallbackOutput;
       sourceLabel = "transcript";
     } else {
       // Search session steps for captured content of this file (e.g. in offline --demo mode)
       for (const t of session.turns) {
         for (const s of t.steps) {
           if (s.title.includes(filePath) && s.output) {
-            content = s.output;
+            totalFileBytes = Buffer.byteLength(s.output, "utf8");
+            truncatedBytes = s.output.length > MAX_PEEK_BYTES;
+            content = truncatedBytes ? s.output.slice(0, MAX_PEEK_BYTES) : s.output;
             sourceLabel = "transcript";
           }
         }
@@ -3558,6 +3586,9 @@ export class ThrydApp {
         }
         if (ev.key === "a") {
           this.sessionAllowedTools.add(perm.tool);
+          this.sessionAllowedExact.add(
+            JSON.stringify([perm.tool, extractPermissionTarget(perm.tool, perm.input)]),
+          );
           this.backend?.sendPermissionResponse?.({
             requestID: perm.requestID,
             allow: true,
@@ -5292,8 +5323,16 @@ export class ThrydApp {
    * while preserving manual expand/collapse choices, scroll position, and open overlays.
    */
   updateWatchedSession(sess: ThreadSession): void {
-    const prevTurnIds = new Set(this.getSession().turns.map((t) => t.id));
     const target = this.grouper.getSession();
+    // Reset stale tracking sets if the watched file rotated to a brand-new session ID
+    if (sess.sessionID && sess.sessionID !== target.sessionID) {
+      target.sessionID = sess.sessionID;
+      target.cwd = sess.cwd || target.cwd;
+      this.watchedCompletedTurnIds.clear();
+      this.collapsedTurns.clear();
+      this.seenLoopKeys.clear();
+    }
+    const prevTurnIds = new Set(target.turns.map((t) => t.id));
     target.turns = sess.turns;
     target.totalUsage = sess.totalUsage;
     target.totalCostUSD = sess.totalCostUSD;

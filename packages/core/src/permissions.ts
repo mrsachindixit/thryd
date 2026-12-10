@@ -14,7 +14,18 @@ export interface PermissionCategoryDef {
   rules: ReadonlyArray<{ match_tool?: string; pattern: string }>;
 }
 
+const SHELL_TOOL_MATCH = "^(Bash|run_command|shell|terminal|exec)$";
 const SHELL_TOOL_RE = /^(?:bash|run_command|shell|terminal|exec)$/i;
+
+const regexCache = new Map<string, RegExp | null>();
+function getCachedRegex(pattern: string, flags = "i"): RegExp | null {
+  const key = `${flags}::${pattern}`;
+  if (regexCache.has(key)) return regexCache.get(key) ?? null;
+  const compiled = compileSafeRegex(pattern, flags);
+  if (regexCache.size > 512) regexCache.clear();
+  regexCache.set(key, compiled);
+  return compiled;
+}
 
 /**
  * Detect shell command chaining, subshells, redirections, or multi-line commands
@@ -39,7 +50,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     rules: [
       { match_tool: "^(Read|Glob|Grep|LS|List|Search|read_file)$", pattern: ".*" },
       {
-        match_tool: "^(Bash|run_command)$",
+        match_tool: SHELL_TOOL_MATCH,
         pattern:
           "^(git\\s+(status|diff|show|branch(\\s+--list|\\s+-a|\\s+-v)?$|log(?![^\\n]*--output))|ls|dir|pwd|which|where)(\\s|$)",
       },
@@ -53,7 +64,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "^(Bash|run_command)$",
+        match_tool: SHELL_TOOL_MATCH,
         pattern:
           "^(npm\\s+(test|run\\s+(test|lint|typecheck|check))|pnpm\\s+(test|run\\s+(test|lint|typecheck|check))|npx\\s+(vitest|jest|tsc|biome)|vitest|jest|pytest|go\\s+test|cargo\\s+(test|check|clippy)|eslint|biome\\s+check|tsc)(\\s|$)",
       },
@@ -67,7 +78,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "^(Bash|run_command)$",
+        match_tool: SHELL_TOOL_MATCH,
         pattern:
           "^(npm\\s+run\\s+build|pnpm\\s+(run\\s+)?build|yarn\\s+build|mvn|gradle|\\./gradlew|javac|go\\s+build|cargo\\s+build|make)(\\s|$)",
       },
@@ -90,9 +101,10 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "^(Read|Edit|Write|MultiEdit|read_file|edit_file|write_file|Bash|run_command)$",
+        match_tool:
+          "^(Read|Edit|Write|MultiEdit|read_file|edit_file|write_file|Bash|run_command|shell|terminal|exec)$",
         pattern:
-          "(migrations/|auth/|schema\\.sql|(^|/)\\.env($|\\.)|\\.github/workflows/|\\.ssh/|id_rsa|id_ed25519|\\.pem\\b|\\.key\\b|\\.npmrc|credentials|secrets?\\.)",
+          "(migrations[/\\\\]|auth[/\\\\]|schema\\.sql|(^|[/\\\\\\s\"'])\\.env($|\\.)|\\.github[/\\\\]workflows[/\\\\]|\\.ssh[/\\\\]|id_rsa|id_ed25519|\\.pem\\b|\\.key\\b|\\.npmrc|credentials|secrets?\\.)",
       },
     ],
   },
@@ -101,13 +113,14 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDef[] = [
     label: "Destructive & remote commands",
     description:
       "Force pushes, recursive deletes, hard resets, and DB drops (always checked first)",
-    examples: "rm -rf/-fr, Remove-Item -Recurse, del /s, git push -f/--force, DROP TABLE",
+    examples:
+      "rm -rf/--recursive --force, Remove-Item -Recurse, del /s, git push -f/--force, DROP TABLE",
     defaultAction: "ask",
     rules: [
       {
-        match_tool: "^(Bash|run_command)$",
+        match_tool: SHELL_TOOL_MATCH,
         pattern:
-          "(rm\\s+-(?:[a-z]*r[a-z]*f|[a-z]*f[a-z]*r|r\\s+-f|f\\s+-r)\\b|Remove-Item\\b.*-Recurse|\\bdel\\s+/[sqf]|git\\s+push\\b.*(\\s-f\\b|--force)|git\\s+reset\\s+--hard|git\\s+branch\\s+-D\\b|DROP\\s+TABLE|TRUNCATE\\s+TABLE|chmod\\s+777|mkfs\\b|curl\\b.*\\|\\s*(sh|bash))",
+          "(rm\\s+[^\\n]*(?:-(?:[a-z]*r[a-z]*f|[a-z]*f[a-z]*r)\\b|-r\\b[^\\n]*-f\\b|-f\\b[^\\n]*-r\\b|--recursive\\b[^\\n]*--force\\b|--force\\b[^\\n]*--recursive\\b|--recursive\\b[^\\n]*-f\\b|-r\\b[^\\n]*--force\\b)|Remove-Item\\b[^\\n]*-Recurse|\\bdel\\s+/[sqf]|git\\b[^\\n]*\\bpush\\b[^\\n]*(\\s-f\\b|--force\\b)|git\\b[^\\n]*\\breset\\b[^\\n]*--hard\\b|git\\b[^\\n]*\\bbranch\\b[^\\n]*\\s-D\\b|DROP\\s+TABLE|TRUNCATE\\s+TABLE|chmod\\s+777|mkfs\\b|curl\\b[^\\n]*\\|\\s*(sh|bash))",
       },
     ],
   },
@@ -222,10 +235,10 @@ export function extractPermissionTarget(tool: string, input: unknown): string {
 
 function ruleMatches(rule: PermissionPolicyRule, tool: string, target: string): boolean {
   if (rule.match_tool) {
-    const toolRe = compileSafeRegex(rule.match_tool, "i");
+    const toolRe = getCachedRegex(rule.match_tool, "i");
     if (!toolRe || !toolRe.test(tool)) return false;
   }
-  const patRe = compileSafeRegex(rule.pattern, "i");
+  const patRe = getCachedRegex(rule.pattern, "i");
   if (!patRe) return false;
   return patRe.test(target);
 }
