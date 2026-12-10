@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -225,8 +225,17 @@ export async function revertTurnDiff(
 }
 
 function toRepoLiteralPathspec(repoRoot: string, cwd: string, filePath: string): string | null {
-  const abs = resolve(cwd, filePath);
-  const rel = relative(repoRoot, abs).replace(/\\/g, "/");
+  const canonicalize = (p: string): string => {
+    try {
+      return realpathSync.native(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  const realRoot = canonicalize(repoRoot);
+  const realCwd = canonicalize(cwd);
+  const abs = resolve(realCwd, filePath);
+  const rel = relative(realRoot, abs).replace(/\\/g, "/");
   if (!rel || rel === "." || rel.startsWith("../") || rel === ".." || isAbsolute(rel)) {
     return null;
   }
