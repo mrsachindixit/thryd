@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="821" height="595" viewBox="0 0 821 595" role="img">
+<g transform="translate(12,12)">
+<g transform="translate(0,0)">
+<rect x="0" y="0" width="797" height="571" rx="12" fill="#1e1e2e" stroke="#313244" stroke-width="1.5"/>
+<path d="M12,0 H785 Q797,0 797,12 V34 H0 V12 Q0,0 12,0 Z" fill="#181825"/>
+<line x1="0" y1="34" x2="797" y2="34" stroke="#313244" stroke-width="1"/>
+<circle cx="18" cy="17" r="5.5" fill="#f38ba8"/>
+<circle cx="36" cy="17" r="5.5" fill="#f9e2af"/>
+<circle cx="54" cy="17" r="5.5" fill="#a6e3a1"/>
+<text x="398.5" y="21" text-anchor="middle" fill="#a6adc8" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">thryd — Human-Friendly Preferences (Alt+P · Auto-Allow / Ask / Block)</text>
+<rect x="719" y="7" width="66" height="20" rx="10" fill="#313244" stroke="#f9e2af" stroke-width="1"/>
+<text x="752" y="21" text-anchor="middle" fill="#f9e2af" font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, monospace" font-size="11" font-weight="700">PREFS</text>
+<rect x="16.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="23.8" y="65" width="78.6" height="19" fill="rgb(31,58,95)"/>
+<rect x="101.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="109.6" y="65" width="70.8" height="19" fill="rgb(37,39,58)"/>
+<rect x="179.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="187.6" y="65" width="78.6" height="19" fill="rgb(37,39,58)"/>
+<rect x="265.6" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="273.4" y="65" width="63.0" height="19" fill="rgb(37,39,58)"/>
+<rect x="335.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="343.6" y="65" width="109.8" height="19" fill="rgb(37,39,58)"/>
+<rect x="452.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="460.6" y="65" width="86.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="546.4" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="554.2" y="65" width="55.2" height="19" fill="rgb(37,39,58)"/>
+<rect x="608.8" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="616.6" y="65" width="63.0" height="19" fill="rgb(37,39,58)"/>
+<rect x="679.0" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="686.8" y="65" width="55.2" height="19" fill="rgb(37,39,58)"/>
+<rect x="741.4" y="65" width="31.8" height="19" fill="rgb(37,39,58)"/>
+<rect x="772.6" y="65" width="8.4" height="19" fill="rgb(37,39,58)"/>
+<rect x="23.8" y="84" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="31.6" y="84" width="460.8" height="19" fill="rgb(30,30,46)"/>
+<rect x="491.8" y="84" width="281.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="23.8" y="103" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="31.6" y="103" width="258.0" height="19" fill="rgb(30,30,46)"/>
+<rect x="289.0" y="103" width="94.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="382.6" y="103" width="16.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="398.2" y="103" width="156.6" height="19" fill="rgb(30,30,46)"/>
+<rect x="554.2" y="103" width="94.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="647.8" y="103" width="125.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="31.6" y="141" width="8.4" height="19" fill="rgb(54,58,79)"/>
+<rect x="39.4" y="141" width="8.4" height="19" fill="rgb(54,58,79)"/>
+<rect x="47.2" y="141" width="8.4" height="19" fill="rgb(54,58,79)"/>
+<rect x="55.0" y="141" width="109.8" height="19" fill="rgb(54,58,79)"/>
+<rect x="164.2" y="141" width="16.2" height="19" fill="rgb(54,58,79)"/>
+<rect x="179.8" y="141" width="156.6" height="19" fill="rgb(54,58,79)"/>
+<rect x="335.8" y="141" width="429.6" height="19" fill="rgb(54,58,79)"/>
+<rect x="31.6" y="160" width="39.6" height="19" fill="rgb(54,58,79)"/>
+<rect x="70.6" y="160" width="570.0" height="19" fill="rgb(54,58,79)"/>
+<rect x="640.0" y="160" width="125.4" height="19" fill="rgb(54,58,79)"/>
+<rect x="31.6" y="179" width="39.6" height="19" fill="rgb(54,58,79)"/>
+<rect x="70.6" y="179" width="624.6" height="19" fill="rgb(54,58,79)"/>
+<rect x="694.6" y="179" width="70.8" height="19" fill="rgb(54,58,79)"/>
+<rect x="23.8" y="521" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="31.6" y="521" width="63.0" height="19" fill="rgb(49,50,68)"/>
+<rect x="94.0" y="521" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="101.8" y="521" width="538.8" height="19" fill="rgb(30,30,46)"/>
+<rect x="640.0" y="521" width="133.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="23.8" y="540" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<rect x="31.6" y="540" width="148.8" height="19" fill="rgb(30,30,46)"/>
+<rect x="179.8" y="540" width="172.2" height="19" fill="rgb(30,30,46)"/>
+<rect x="351.4" y="540" width="414.0" height="19" fill="rgb(30,30,46)"/>
+<rect x="764.8" y="540" width="8.4" height="19" fill="rgb(30,30,46)"/>
+<g font-family="JetBrains Mono, Cascadia Code, Fira Code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+<text x="16.0" y="60" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">┌─ thryd </text>
+<text x="86.2" y="60" fill="rgb(88,91,112)" xml:space="preserve">───────────────────────────────────────────────────────────────</text>
+<text x="577.6" y="60" fill="rgb(166,173,200)" xml:space="preserve"> backend: claude · main* </text>
+<text x="772.6" y="60" fill="rgb(88,91,112)" xml:space="preserve">┐</text>
+<text x="16.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="23.8" y="79" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve"> Sessions </text>
+<text x="101.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="109.6" y="79" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve"> Journey </text>
+<text x="179.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="187.6" y="79" fill="rgb(166,227,161)" font-weight="700" xml:space="preserve"> Insights </text>
+<text x="265.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="273.4" y="79" fill="rgb(148,226,213)" font-weight="700" xml:space="preserve"> Search </text>
+<text x="335.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="343.6" y="79" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve"> ★ Highlights </text>
+<text x="452.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="460.6" y="79" fill="rgb(203,166,247)" font-weight="700" xml:space="preserve"> Commands▾ </text>
+<text x="546.4" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="554.2" y="79" fill="rgb(166,227,161)" font-weight="700" xml:space="preserve"> Mode▾ </text>
+<text x="608.8" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="616.6" y="79" fill="rgb(250,179,135)" font-weight="700" xml:space="preserve"> Tools▾ </text>
+<text x="679.0" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="686.8" y="79" fill="rgb(116,199,236)" font-weight="700" xml:space="preserve"> View▾ </text>
+<text x="772.6" y="79" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="98" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve"> PREFERENCES · PERMISSION CATEGORIES (saved to config.toml)</text>
+<text x="772.6" y="98" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="117" fill="rgb(166,173,200)" xml:space="preserve"> [Click/Enter] Cycle  [r] Reset  </text>
+<text x="289.0" y="117" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[v] View raw</text>
+<text x="398.2" y="117" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[o] Edit config.toml</text>
+<text x="554.2" y="117" fill="rgb(166,173,200)" xml:space="preserve">  [Esc] Back</text>
+<text x="772.6" y="117" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="136" fill="rgb(88,91,112)" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="772.6" y="136" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="155" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="39.4" y="155" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">▸</text>
+<text x="55.0" y="155" fill="rgb(166,227,161)" font-weight="700" xml:space="preserve">[● AUTO-ALLOW]</text>
+<text x="179.8" y="155" fill="rgb(255,255,255)" font-weight="700" xml:space="preserve">Read-only inspection</text>
+<text x="772.6" y="155" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="174" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="174" fill="rgb(205,214,244)" xml:space="preserve">Reading non-sensitive files, searching code, and read-only git inspection</text>
+<text x="772.6" y="174" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="193" fill="rgb(205,214,244)" xml:space="preserve">Matches: Read, Glob, Grep, git status, git diff, git log (excludes secret files)</text>
+<text x="772.6" y="193" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="212" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="55.0" y="212" fill="rgb(166,227,161)" font-weight="700" xml:space="preserve">[● AUTO-ALLOW]</text>
+<text x="179.8" y="212" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Local tests &amp; linters</text>
+<text x="772.6" y="212" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="231" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="231" fill="rgb(166,173,200)" xml:space="preserve">Running unit tests, typechecks, and code linters (single command, no chaining)</text>
+<text x="772.6" y="231" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="250" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="250" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Matches: npm test, pnpm test, vitest, pytest, go test, cargo test, tsc, biome</text>
+<text x="772.6" y="250" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="269" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="55.0" y="269" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">[◐ ASK ME    ]</text>
+<text x="179.8" y="269" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Builds &amp; compilers</text>
+<text x="772.6" y="269" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="288" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="288" fill="rgb(166,173,200)" xml:space="preserve">Compiling projects and running local build scripts (single command, no chaining)</text>
+<text x="772.6" y="288" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="307" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="307" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Matches: npm run build, pnpm build, mvn, gradle, javac, cargo build, make</text>
+<text x="772.6" y="307" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="326" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="55.0" y="326" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">[◐ ASK ME    ]</text>
+<text x="179.8" y="326" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Workspace code edits</text>
+<text x="772.6" y="326" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="345" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="345" fill="rgb(166,173,200)" xml:space="preserve">Creating or modifying normal source files in the project</text>
+<text x="772.6" y="345" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="364" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Matches: Edit, Write, MultiEdit, edit_file, write_file</text>
+<text x="772.6" y="364" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="383" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="55.0" y="383" fill="rgb(249,226,175)" font-weight="700" xml:space="preserve">[◐ ASK ME    ]</text>
+<text x="179.8" y="383" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Sensitive files &amp; secrets</text>
+<text x="772.6" y="383" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="402" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="402" fill="rgb(166,173,200)" xml:space="preserve">Reads or edits to migrations, auth, .env, SSH/PEM keys, or CI workflows (always enforced</text>
+<text x="772.6" y="402" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="421" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="421" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Matches: migrations/, auth/, .env, .ssh/, *.pem, .npmrc, credentials, .github/workflows/</text>
+<text x="772.6" y="421" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="440" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="55.0" y="440" fill="rgb(243,139,168)" font-weight="700" xml:space="preserve">[✕ BLOCK     ]</text>
+<text x="179.8" y="440" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">Destructive &amp; remote commands</text>
+<text x="772.6" y="440" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="459" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="459" fill="rgb(166,173,200)" xml:space="preserve">Force pushes, recursive deletes, hard resets, and DB drops (always checked first)</text>
+<text x="772.6" y="459" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="478" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="70.6" y="478" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Matches: rm -rf/--recursive --force, Remove-Item -Recurse, del /s, git push -f/--force, </text>
+<text x="772.6" y="478" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="497" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="39.4" y="497" fill="rgb(166,173,200)" opacity="0.72" xml:space="preserve">Priority: Block &gt; Ask Me &gt; Auto-Allow  ·  </text>
+<text x="367.0" y="497" fill="rgb(137,180,250)" font-weight="700" xml:space="preserve">[ Edit config.toml ]</text>
+<text x="530.8" y="497" fill="rgb(137,180,250)" xml:space="preserve">~/.config/thryd/config.toml</text>
+<text x="772.6" y="497" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="516" fill="rgb(88,91,112)" xml:space="preserve">├────────────────────────────────────────────────────────────────────────────────────────────────┤</text>
+<text x="16.0" y="535" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="31.6" y="535" fill="rgb(166,173,200)" font-weight="700" xml:space="preserve"> NORMAL </text>
+<text x="101.8" y="535" fill="rgb(166,173,200)" xml:space="preserve">▸ Press Tab or i (or click here) to type a prompt (or / for commands)</text>
+<text x="772.6" y="535" fill="rgb(88,91,112)" xml:space="preserve">│</text>
+<text x="16.0" y="554" fill="rgb(88,91,112)" xml:space="preserve">└</text>
+<text x="31.6" y="554" fill="rgb(205,214,244)" font-weight="700" xml:space="preserve">NORMAL | Thread 1/1</text>
+<text x="351.4" y="554" fill="rgb(166,173,200)" xml:space="preserve">[↑↓] scroll [←→/Click] fold [Tab] prompt [Alt+Q] quit</text>
+<text x="772.6" y="554" fill="rgb(88,91,112)" xml:space="preserve">┘</text>
+</g>
+</g>
+</g>
+</svg>

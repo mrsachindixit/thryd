@@ -459,3 +459,136 @@ const FIXED_NOW = Date.parse("2026-12-07T10:02:30Z");
   writeFileSync(join(OUT_DIR, "backends-showcase.svg"), gridSvg, "utf8");
   console.log("Generated docs/assets/backends-showcase.svg");
 }
+
+// 6. Session Insights view screenshot — deterministic post-session retro (Alt+I)
+{
+  const raw = readFileSync(join(ROOT, "fixtures", "real-claude-session.jsonl"), "utf8");
+  const events = parseClaudeJsonl(raw);
+  // Add realistic recurring unpinned bash command + frontier model + context spike so
+  // Insights showcases context alerts, 1-key [a] watchlist rule, and model-tier coaching.
+  events.push(
+    {
+      type: "UserPrompt",
+      turnID: "t-4",
+      text: "Check the local redis container and verify healthcheck",
+      timestamp: "2026-12-07T10:02:05Z",
+    },
+    {
+      type: "ToolCall",
+      turnID: "t-4",
+      stepID: "s-t4-1",
+      tool: "Bash",
+      input: { command: "docker compose ps" },
+      timestamp: "2026-12-07T10:02:06Z",
+    },
+    {
+      type: "ToolResult",
+      turnID: "t-4",
+      stepID: "s-t4-1",
+      output: "redis  Up 12 minutes (healthy)",
+      isError: false,
+      timestamp: "2026-12-07T10:02:08Z",
+    },
+    {
+      type: "ToolCall",
+      turnID: "t-4",
+      stepID: "s-t4-2",
+      tool: "Bash",
+      input: { command: "docker compose ps" },
+      timestamp: "2026-12-07T10:02:09Z",
+    },
+    {
+      type: "ToolResult",
+      turnID: "t-4",
+      stepID: "s-t4-2",
+      output: "redis  Up 12 minutes (healthy)",
+      isError: false,
+      timestamp: "2026-12-07T10:02:11Z",
+    },
+    {
+      type: "ToolCall",
+      turnID: "t-4",
+      stepID: "s-t4-3",
+      tool: "Bash",
+      input: { command: "docker compose ps" },
+      timestamp: "2026-12-07T10:02:12Z",
+    },
+    {
+      type: "ToolResult",
+      turnID: "t-4",
+      stepID: "s-t4-3",
+      output: "redis  Up 12 minutes (healthy)",
+      isError: false,
+      timestamp: "2026-12-07T10:02:14Z",
+    },
+    {
+      type: "TurnCompleted",
+      turnID: "t-4",
+      usage: { inputTokens: 52_000, outputTokens: 280, cacheRead: 12_000 },
+      durationMs: 9000,
+      timestamp: "2026-12-07T10:02:15Z",
+    },
+  );
+  const session = groupEvents(events, { backend: "claude" });
+  session.model = "claude-opus-4-6";
+  const app = new ThrydApp({
+    initialSession: session,
+    config: structuredClone(DEFAULT_CONFIG),
+    readOnly: false,
+    backend: {
+      sendPrompt: () => undefined,
+      interrupt: () => undefined,
+      close: () => undefined,
+    },
+    gitInfo: { isRepo: true, branch: "main", dirty: true },
+    nowMs: FIXED_NOW,
+  });
+  app.renderToBuffer(98, 27);
+  sendKeys(app, "\x1bi"); // Alt+I opens Session Insights
+  const buf = app.renderToBuffer(98, 27);
+  const rendered = renderBufferGroup(buf, {
+    title: "thryd — Session Insights (Alt+I · zero-token coaching & 1-key [a] rules)",
+    badgeText: "INSIGHTS",
+    badgeColor: "#a6e3a1",
+  });
+  writeFileSync(join(OUT_DIR, "session-insights.svg"), wrapSingleSvg(rendered), "utf8");
+  console.log("Generated docs/assets/session-insights.svg");
+}
+
+// 7. Human-Friendly Preferences view screenshot — 6 plain-English categories (Alt+P)
+{
+  const raw = readFileSync(join(ROOT, "fixtures", "sample-session.jsonl"), "utf8");
+  const session = groupEvents(parseClaudeJsonl(raw), { backend: "claude" });
+  const cfg = structuredClone(DEFAULT_CONFIG);
+  cfg.permissions = [
+    { name: "Category: readonly", category: "readonly", action: "allow" },
+    { name: "Category: tests", category: "tests", action: "allow" },
+    { name: "Category: builds", category: "builds", action: "ask" },
+    { name: "Category: edits", category: "edits", action: "ask" },
+    { name: "Category: sensitive", category: "sensitive", action: "ask" },
+    { name: "Category: destructive", category: "destructive", action: "deny" },
+  ];
+  const app = new ThrydApp({
+    initialSession: session,
+    config: cfg,
+    configPath: "~/.config/thryd/config.toml",
+    readOnly: false,
+    backend: {
+      sendPrompt: () => undefined,
+      interrupt: () => undefined,
+      close: () => undefined,
+    },
+    gitInfo: { isRepo: true, branch: "main", dirty: true },
+    nowMs: FIXED_NOW,
+  });
+  app.renderToBuffer(98, 27);
+  sendKeys(app, "\x1bp"); // Alt+P opens Human-Friendly Preferences
+  const buf = app.renderToBuffer(98, 27);
+  const rendered = renderBufferGroup(buf, {
+    title: "thryd — Human-Friendly Preferences (Alt+P · Auto-Allow / Ask / Block)",
+    badgeText: "PREFS",
+    badgeColor: "#f9e2af",
+  });
+  writeFileSync(join(OUT_DIR, "preferences-view.svg"), wrapSingleSvg(rendered), "utf8");
+  console.log("Generated docs/assets/preferences-view.svg");
+}

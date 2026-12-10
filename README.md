@@ -100,7 +100,17 @@ Once an interaction is modeled as structured turns and stages instead of flat sc
 <tr>
 <td colspan="2" align="center">
   <img src="./docs/assets/design-journey.svg" alt="Design Journey timeline distilling goals, pivots, blockers, and verified outcomes" width="88%" />
-  <br /><sub><b>Dedicated Design Journey View (<code>Journey</code> / <code>Alt+J</code>)</b> — full-screen un-spun timeline with configurable <code>[journey].pivot_keywords</code>, 1-line notes, and PR Markdown export</sub>
+  <br /><sub><b>Dedicated Design Journey View (<code>Journey</code> / <code>Alt+J</code>)</b> — full-screen un-spun timeline with configurable <code>[journey].pivot_keywords</code>, 1-line notes, Context Handoff (<code>h</code>), and PR Markdown export (<code>p</code>)</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+  <img src="./docs/assets/session-insights.svg" alt="Session Insights view showing local zero-token context alerts and one-key watchlist rule apply" width="100%" />
+  <br /><sub><b>Session Insights (<code>Insights</code> / <code>Alt+I</code>)</b> — local 0-token retro for loops, context spikes, model-tier coaching &amp; 1-key <code>[a]</code> rule saving</sub>
+</td>
+<td width="50%" align="center">
+  <img src="./docs/assets/preferences-view.svg" alt="Human-Friendly Preferences view with 6 plain-English permission categories" width="100%" />
+  <br /><sub><b>Human-Friendly Preferences (<code>Alt+P</code> / <code>:prefs</code>)</b> — toggle 6 plain-English categories (<code>Auto-Allow</code> · <code>Ask Me</code> · <code>Block</code>) + clickable <code>config.toml</code> editor</sub>
 </td>
 </tr>
 </table>
